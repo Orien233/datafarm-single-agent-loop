@@ -1,0 +1,420 @@
+{
+  "footprint": {
+    "edge_clamp": {
+      "robot.airbot": {
+        "edge": "+x",
+        "overhang_m": 0.01225
+      }
+    },
+    "joint_sweep": {
+      "checked": [
+        {
+          "joint": "joint_drawer_01_joint_01",
+          "node": "object.cabinet",
+          "travel_m": 0.268
+        }
+      ],
+      "ok": true,
+      "skipped": []
+    },
+    "ok": true,
+    "problems": [],
+    "xy_corners_m": {
+      "object.cabinet": [
+        [
+          1.1521,
+          -0.3605
+        ],
+        [
+          0.7705,
+          -0.3605
+        ],
+        [
+          0.7705,
+          -0.8995
+        ],
+        [
+          1.1521,
+          -0.8995
+        ]
+      ],
+      "object.plate": [
+        [
+          0.513,
+          -0.1895
+        ],
+        [
+          0.687,
+          -0.1895
+        ],
+        [
+          0.687,
+          -0.0105
+        ],
+        [
+          0.513,
+          -0.0105
+        ]
+      ],
+      "object.table": [
+        [
+          -0.9104,
+          -0.3602
+        ],
+        [
+          0.9093,
+          -0.3602
+        ],
+        [
+          0.9093,
+          0.3582
+        ],
+        [
+          -0.9104,
+          0.3582
+        ]
+      ],
+      "robot.airbot": [
+        [
+          0.9216,
+          -0.0615
+        ],
+        [
+          0.7321,
+          -0.0615
+        ],
+        [
+          0.7321,
+          -0.3385
+        ],
+        [
+          0.9216,
+          -0.3385
+        ]
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "asset_id": "object.table_stainless",
+      "node_id": "object.table",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.0,
+          0.0,
+          0.80421
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "semantic_tag": "table"
+    },
+    {
+      "asset_id": "object.cabinet_drawer",
+      "joint_state": {
+        "joint_drawer_01_joint_01": 0.268,
+        "joint_drawer_02_joint_00": 0.0
+      },
+      "node_id": "object.cabinet",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.96,
+          -0.63,
+          0.00582
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "semantic_tag": "drawer"
+    },
+    {
+      "asset_id": "object.plate",
+      "node_id": "object.plate",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.6,
+          -0.1,
+          0.87095
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "randomization": {
+        "position_jitter_m": 0.03,
+        "yaw_range_deg": [
+          -180,
+          180
+        ]
+      },
+      "semantic_tag": "plate"
+    }
+  ],
+  "ok": true,
+  "reachability": {
+    "checked": true,
+    "notes": "10/10 targets solved by multi-start damped least-squares IK on the left_end_link model TCP, approach from above, joint-limit margin 0.05 rad; no collision-aware planning",
+    "ok": true,
+    "targets": [
+      {
+        "iterations": 13,
+        "name": "plate_center_above",
+        "ok": true,
+        "position_error_m": 7e-05,
+        "q": [
+          -0.488289,
+          -0.90096,
+          0.79814,
+          -1.570795,
+          1.467961,
+          1.082511
+        ],
+        "rotation_error_rad": 1.5e-05,
+        "seed_index": 0,
+        "world_m": [
+          0.6,
+          -0.1,
+          0.97095
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 14,
+        "name": "plate_rim_near",
+        "ok": true,
+        "position_error_m": 0.000762,
+        "q": [
+          -0.133963,
+          -0.885975,
+          0.500551,
+          -1.570829,
+          1.185347,
+          1.436581
+        ],
+        "rotation_error_rad": 0.000275,
+        "seed_index": 0,
+        "world_m": [
+          0.6,
+          -0.175,
+          0.89095
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 12,
+        "name": "plate_rim_far",
+        "ok": true,
+        "position_error_m": 8.4e-05,
+        "q": [
+          -0.748825,
+          -1.158227,
+          0.730199,
+          -1.570799,
+          1.142742,
+          0.821977
+        ],
+        "rotation_error_rad": 2.4e-05,
+        "seed_index": 0,
+        "world_m": [
+          0.6,
+          -0.025,
+          0.89095
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 13,
+        "name": "plate_rim_left",
+        "ok": true,
+        "position_error_m": 0.000116,
+        "q": [
+          -0.362939,
+          -1.248432,
+          0.822123,
+          -1.570802,
+          1.144452,
+          1.207864
+        ],
+        "rotation_error_rad": 3.4e-05,
+        "seed_index": 0,
+        "world_m": [
+          0.525,
+          -0.1,
+          0.89095
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 20,
+        "name": "drawer_center_release",
+        "ok": true,
+        "position_error_m": 0.000437,
+        "q": [
+          1.282079,
+          -2.520307,
+          1.642821,
+          1.570793,
+          -0.693194,
+          -0.288712
+        ],
+        "rotation_error_rad": 0.000119,
+        "seed_index": 0,
+        "world_m": [
+          0.6606,
+          -0.63,
+          0.58082
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 18,
+        "name": "drawer_center_above",
+        "ok": true,
+        "position_error_m": 0.000427,
+        "q": [
+          1.282056,
+          -2.298006,
+          1.515338,
+          1.570794,
+          -0.788007,
+          -0.28873
+        ],
+        "rotation_error_rad": 0.000125,
+        "seed_index": 0,
+        "world_m": [
+          0.6606,
+          -0.63,
+          0.65582
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 20,
+        "name": "drawer_front_release",
+        "ok": true,
+        "position_error_m": 0.000571,
+        "q": [
+          1.198907,
+          -2.555859,
+          1.727716,
+          1.570792,
+          -0.742503,
+          -0.371883
+        ],
+        "rotation_error_rad": 0.000154,
+        "seed_index": 0,
+        "world_m": [
+          0.6206,
+          -0.63,
+          0.58082
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 20,
+        "name": "drawer_back_release",
+        "ok": true,
+        "position_error_m": 0.000459,
+        "q": [
+          1.391963,
+          -2.490903,
+          1.570862,
+          1.570795,
+          -0.650632,
+          -0.178823
+        ],
+        "rotation_error_rad": 0.000128,
+        "seed_index": 0,
+        "world_m": [
+          0.7106,
+          -0.63,
+          0.58082
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 19,
+        "name": "drawer_side_near_release",
+        "ok": true,
+        "position_error_m": 0.000561,
+        "q": [
+          1.246228,
+          -2.413258,
+          1.36913,
+          1.570698,
+          -0.526459,
+          -0.324406
+        ],
+        "rotation_error_rad": 0.00023,
+        "seed_index": 0,
+        "world_m": [
+          0.6606,
+          -0.58,
+          0.58082
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      },
+      {
+        "iterations": 21,
+        "name": "drawer_side_far_release",
+        "ok": true,
+        "position_error_m": 0.000933,
+        "q": [
+          1.310752,
+          -2.676648,
+          2.001464,
+          1.570793,
+          -0.895376,
+          -0.260042
+        ],
+        "rotation_error_rad": 0.000241,
+        "seed_index": 0,
+        "world_m": [
+          0.6606,
+          -0.68,
+          0.58082
+        ],
+        "yaw_rad": 0.0,
+        "yaw_samples_tried": 1
+      }
+    ]
+  },
+  "robot_base_pose": {
+    "frame_id": "world",
+    "position_m": [
+      0.78831,
+      -0.2,
+      0.87525
+    ],
+    "quaternion_xyzw": [
+      0.0,
+      0.0,
+      -1.0,
+      0.0
+    ]
+  },
+  "spec_sha256": "f1123a2164b450388db45bb78eb79a483ad22b48da7aec7907c24338d47504f0"
+}

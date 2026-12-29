@@ -1,0 +1,7 @@
+{
+  "checkout": "${USDCRAFT}",
+  "launcher": ["uv", "run", "--frozen", "usdcraft"],
+  "model": "your-model-id",
+  "reasoning": "low",
+  "timeout_seconds": null
+}

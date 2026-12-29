@@ -1,0 +1,31 @@
+{
+  "assets": [
+    {
+      "asset": "table_metal_stainless_a03",
+      "files": 36,
+      "license": "CC-BY-4.0",
+      "ok": true,
+      "package_id": "simready.hf.nvidia.simready-assets.table_metal_stainless_a03.2026.10.09_174629469614",
+      "retrieved_at": "2026-11-15T09:03:00Z",
+      "revision": "7879e0e50423290300ac20ecd6e727325f680b60"
+    },
+    {
+      "asset": "cabinet_file_d04",
+      "files": 40,
+      "license": "CC-BY-4.0",
+      "ok": true,
+      "package_id": "simready.hf.nvidia.simready-assets.cabinet_file_d04.2026.10.08_230905372596",
+      "retrieved_at": "2026-11-18T16:16:17Z",
+      "revision": "21b045a878e13d4ca922f0f8ebc2ff1e84bb06d4"
+    },
+    {
+      "asset": "dishware_plastic_bigPlate_a01",
+      "files": 26,
+      "license": "CC-BY-4.0",
+      "ok": true,
+      "package_id": "simready.hf.nvidia.simready-assets.dishware_plastic_bigPlate_a01.2026.10.09_005722263920",
+      "retrieved_at": "2026-11-15T09:03:30Z",
+      "revision": "7879e0e50423290300ac20ecd6e727325f680b60"
+    }
+  ]
+}

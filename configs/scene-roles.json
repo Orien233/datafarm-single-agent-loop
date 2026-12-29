@@ -1,0 +1,21 @@
+{
+  "schema": "datafarm.scene-roles/1",
+  "description": "Role rules for the thin request -> scene-layout conformance check (docs/reference/scene-generation-spec.md). roles.<role>.reach_targets_min is the minimum number of reach_targets whose node is that node. robots.<request robot> maps to the layout robot package_asset and optionally the exact asset_id.",
+  "robots": {
+    "airbot_single_g2": {
+      "package_asset": "airbot_single",
+      "asset_id": "robot.airbot_g2_left"
+    }
+  },
+  "roles": {
+    "task_object": {
+      "reach_targets_min": 1
+    },
+    "receptacle": {
+      "reach_targets_min": 1
+    },
+    "background": {
+      "reach_targets_min": 0
+    }
+  }
+}

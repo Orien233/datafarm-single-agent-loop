@@ -1,0 +1,363 @@
+{
+  "asset_bundle": {
+    "kind": "scene.asset-bundle",
+    "media_type": "application/json",
+    "sha256": "a8303e231ea5d1fa72dd148bfcb50939ebd24c46f0008437c83ad7f8fccef819"
+  },
+  "assets": [
+    {
+      "asset_id": "object.cabinet_drawer",
+      "record": {
+        "kind": "ir.asset-record",
+        "media_type": "application/json",
+        "sha256": "cf3c4431d6201f0e72a00edb575413d23437e8d04b53e3d845e4d48fa714fbc4"
+      }
+    },
+    {
+      "asset_id": "object.plate",
+      "record": {
+        "kind": "ir.asset-record",
+        "media_type": "application/json",
+        "sha256": "ec166a4a41b5729fab1edc08b7065030860c5b370b70e91dc2280eee21950edd"
+      }
+    },
+    {
+      "asset_id": "object.table_stainless",
+      "record": {
+        "kind": "ir.asset-record",
+        "media_type": "application/json",
+        "sha256": "c352fcfa2c9d9fcd7a23651440d728d873f47a97fbaec513c193b3a0081a0a6f"
+      }
+    },
+    {
+      "asset_id": "robot.airbot_g2_left",
+      "record": {
+        "kind": "ir.asset-record",
+        "media_type": "application/json",
+        "sha256": "ef4603e3686a9d77859f5c81344444df66c2f7f033b106c94c3c5ea023884fd1"
+      }
+    }
+  ],
+  "backend": {
+    "name": "isaaclab",
+    "physics": "newton_mjwarp",
+    "version": "3.0.0"
+  },
+  "cameras": [
+    {
+      "camera_id": "camera.head",
+      "distortion": {
+        "coefficients": [],
+        "model": "none"
+      },
+      "fps": 10,
+      "intrinsics": {
+        "cx": 326.01288,
+        "cy": 179.18658,
+        "fx": 260.77164,
+        "fy": 260.77164,
+        "height": 360,
+        "width": 640
+      },
+      "kind": "physical",
+      "mount": "robot.airbot",
+      "offset": {
+        "frame_id": "robot.airbot",
+        "position_m": [
+          -0.1,
+          -0.2785,
+          0.6951
+        ],
+        "quaternion_xyzw": [
+          -0.65524,
+          0.65524,
+          -0.265821,
+          0.265821
+        ]
+      },
+      "optical_frame": {
+        "convention": "opencv"
+      }
+    },
+    {
+      "camera_id": "camera.left_wrist",
+      "distortion": {
+        "coefficients": [],
+        "model": "none"
+      },
+      "fps": 10,
+      "intrinsics": {
+        "cx": 322.66602,
+        "cy": 253.66576,
+        "fx": 607.06732,
+        "fy": 606.77435,
+        "height": 480,
+        "width": 640
+      },
+      "kind": "physical",
+      "link": "left_end_link",
+      "mount": "robot.airbot",
+      "offset": {
+        "frame_id": "left_end_link",
+        "position_m": [
+          -0.135822,
+          0.033154,
+          0.09359
+        ],
+        "quaternion_xyzw": [
+          -0.58811,
+          0.583655,
+          -0.396417,
+          0.395381
+        ]
+      },
+      "optical_frame": {
+        "convention": "opencv"
+      }
+    }
+  ],
+  "checks": {
+    "penetration": {
+      "max_depth_m": 5.8e-05,
+      "ok": true,
+      "ran": true
+    },
+    "reachability": {
+      "checked": true,
+      "notes": "10/10 targets solved by multi-start damped least-squares IK on the left_end_link model TCP, approach from above, joint-limit margin 0.05 rad; no collision-aware planning",
+      "ok": true
+    },
+    "settle": {
+      "max_drift_m": 0.001046,
+      "ran": true,
+      "stable": true,
+      "steps": 240
+    }
+  },
+  "collision_groups": {
+    "environment": {
+      "contact_with": [],
+      "entities": [
+        "object.table",
+        "object.cabinet"
+      ],
+      "forbidden_with": [
+        "robot.airbot"
+      ]
+    },
+    "robot_self": {
+      "contact_with": [],
+      "entities": [
+        "robot.airbot"
+      ],
+      "forbidden_with": [
+        "robot.airbot"
+      ]
+    },
+    "task_contact": {
+      "contact_with": [
+        "robot.airbot",
+        "object.cabinet",
+        "object.table"
+      ],
+      "entities": [
+        "object.plate"
+      ],
+      "forbidden_with": []
+    }
+  },
+  "frame": "world",
+  "frames": [
+    {
+      "frame_id": "world",
+      "parent_frame_id": null,
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "quaternion_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "frame_id": "tcp.left",
+      "parent_frame_id": "robot.airbot",
+      "pose": {
+        "frame_id": "left_end_link",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "quaternion_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "asset_id": "robot.airbot_g2_left",
+      "node_id": "robot.airbot",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.78831,
+          -0.2,
+          0.87525
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          -1.0,
+          0.0
+        ]
+      },
+      "semantic_tag": "robot"
+    },
+    {
+      "asset_id": "object.table_stainless",
+      "node_id": "object.table",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.0,
+          0.0,
+          0.80421
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "semantic_tag": "table"
+    },
+    {
+      "asset_id": "object.cabinet_drawer",
+      "joint_state": {
+        "joint_drawer_01_joint_01": 0.268,
+        "joint_drawer_02_joint_00": 0.0
+      },
+      "node_id": "object.cabinet",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.96,
+          -0.63,
+          0.00582
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "semantic_tag": "drawer"
+    },
+    {
+      "asset_id": "object.plate",
+      "node_id": "object.plate",
+      "pose": {
+        "frame_id": "world",
+        "position_m": [
+          0.6,
+          -0.1,
+          0.87095
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "randomization": {
+        "position_jitter_m": 0.03,
+        "yaw_range_deg": [
+          -180,
+          180
+        ]
+      },
+      "semantic_tag": "plate"
+    }
+  ],
+  "physics_parameter_ledger": {
+    "kind": "ir.physics-ledger",
+    "media_type": "application/json",
+    "sha256": "1db8193487a62bad05d767bd09ad647e749ca3b6aeeaebbb7c74f1cc5a2320fe"
+  },
+  "robot": {
+    "arms": [
+      "left"
+    ],
+    "asset_id": "robot.airbot_g2_left",
+    "base_pose": {
+      "frame_id": "world",
+      "position_m": [
+        0.78831,
+        -0.2,
+        0.87525
+      ],
+      "quaternion_xyzw": [
+        0.0,
+        0.0,
+        -1.0,
+        0.0
+      ]
+    },
+    "controlled_joints": [
+      "left_joint1",
+      "left_joint2",
+      "left_joint3",
+      "left_joint4",
+      "left_joint5",
+      "left_joint6",
+      "left_g2_joint"
+    ],
+    "gripper": "g2",
+    "reachability": {
+      "checked": true,
+      "notes": "10/10 targets solved by multi-start damped least-squares IK on the left_end_link model TCP, approach from above, joint-limit margin 0.05 rad; no collision-aware planning",
+      "ok": true
+    },
+    "tcp": {
+      "T_link_tcp": {
+        "frame_id": "left_end_link",
+        "position_m": [
+          0,
+          0,
+          0
+        ],
+        "quaternion_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "frame_id": "tcp.left",
+      "link": "left_end_link"
+    }
+  },
+  "runtime_profile": {
+    "kind": "sim.runtime-profile",
+    "media_type": "application/json",
+    "sha256": "246c11249a6ee581024c0274003b5551439d71eaf04b8777cab90366e9df3922"
+  },
+  "scene_id": "scene.plate_drawer_airbot",
+  "schema": "datafarm.scene-graph/1",
+  "units": "m"
+}

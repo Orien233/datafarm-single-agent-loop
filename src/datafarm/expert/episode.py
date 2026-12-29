@@ -1,0 +1,195 @@
+"""Immutable full-cycle measured episodes; recording is not task acceptance."""
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+from datafarm.ir.episode_state import UNITS, assert_state_valid, validate_state
+
+from datafarm.kernel.artifacts import ArtifactDocument, ArtifactRef, IRKind
+from datafarm.kernel.identifiers import logical_id, storage_key
+from datafarm.kernel.schema import canonical_json_bytes, validate_ref
+from datafarm.kernel.io import is_sha256
+
+PROFILE = "measured-scene-episode/1"
+
+
+def _require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def _consume_canonical_json(value):
+    """Portable canonical validation without discarded whole-envelope bytes.
+
+    Keep public byte encoding and detached Episode/document return contracts.
+    A single string token can still allocate; this is not a total memory bound.
+    """
+    from datafarm.kernel.io import iter_canonical_json_bytes
+    from datafarm.kernel.schema import SchemaError, _validate_portable_value
+    _validate_portable_value(value)
+    try:
+        for _ in iter_canonical_json_bytes(value):
+            pass
+    except (TypeError, ValueError) as exc:
+        raise SchemaError(f"value is not canonical JSON: {exc}") from exc
+
+
+def assert_episode_valid(payload):
+    """Assert the complete Episode contract without creating a detached copy."""
+    _require(payload.get("profile") == PROFILE, "unsupported episode profile")
+    setup = payload["setup"]
+    from datafarm.kernel.measurement_transport import require_binding
+    require_binding(setup)
+    for key in ("episode_id", "task_id", "task_revision", "attempt_id"):
+        logical_id(setup[key], label=key)
+    for key in ("request_ref", "task_ref", "scene_ref", "runtime_ref", "expert_ref"):
+        validate_ref(setup[key], key)
+    validate_ref(setup["original_request_ref"], "original_request_ref")
+    _require(isinstance(setup["source_sha256"], dict) and bool(setup["source_sha256"]) and
+             all(isinstance(n, str) and is_sha256(v) for n, v in setup["source_sha256"].items()), "source pin missing")
+    for reference in setup["asset_refs"]:
+        validate_ref(reference, "asset_ref")
+    if setup.get("task_contract_ref") is not None:
+        validate_ref(setup["task_contract_ref"], "task_contract_ref")
+    dt = setup["control_dt_s"]
+    _require(type(dt) in (int, float) and math.isfinite(dt) and dt > 0, "invalid dt")
+    nodes = setup["node_ids"]
+    _require(isinstance(nodes, list) and bool(nodes) and len(set(nodes)) == len(nodes), "invalid nodes")
+    for node in nodes:
+        logical_id(node, label="node_id")
+    states, actions = payload["state_trace"], payload["actions"]
+    _require(isinstance(states, list) and states, "initial measured state missing")
+    _require(isinstance(actions, list), "actions must be a list")
+    for i, state in enumerate(states):
+        assert_state_valid(state, node_ids=nodes, step=i, dt=dt)
+    entity_signature = {n: ([j["name"] for j in states[0]["entities"][n]["joints"]],
+                            set(states[0]["entities"][n]["links"])) for n in nodes}
+    for state in states:
+        _require(entity_signature == {n: ([j["name"] for j in state["entities"][n]["joints"]],
+                                            set(state["entities"][n]["links"])) for n in nodes}, "joint/link coverage changed")
+    for i, action in enumerate(actions):
+        _require(action.get("control_step") == i and type(action["control_step"]) is int, "action clock gap")
+        _require(isinstance(action.get("requested_joint_targets"), dict) and
+                 isinstance(action.get("applied_joint_targets"), dict), "requested/applied targets missing")
+        _require(action.get("application") == "actuator_readback", "unmeasured actuator input")
+        for targets in (action["requested_joint_targets"], action["applied_joint_targets"]):
+            _require(all(isinstance(n, str) and n and type(v) in (int, float) and math.isfinite(v) for n, v in targets.items()), "invalid actuator targets")
+    _require(isinstance(payload["termination"].get("trace_complete"), bool), "trace completeness must be boolean")
+    _require(payload.get("judgement") == "unverified", "recorder cannot certify a Judge result")
+    status = payload["termination"]["status"]
+    _require(status in ("completed", "failed", "aborted", "error", "timeout"), "invalid termination")
+    if payload["termination"]["trace_complete"]:
+        _require(len(states) == len(actions) + 1, "expected N inputs and N+1 states")
+    else:
+        _require(status != "completed" and len(states) in (len(actions), len(actions)+1), "invalid partial trace")
+    _require(len(payload["contacts"]) == len(states), "contact samples missing")
+    for i, sample in enumerate(payload["contacts"]):
+        _require(sample == states[i].get("contacts"), "contact sample differs from source state")
+        _require(sample["control_step"] == i and sample.get("sampling") == "cycle_end_snapshot", "contact clock/sampling")
+        _require(sample.get("availability") in ("available", "unavailable"), "invalid contact availability")
+        _require(sample.get("coverage") in ("unknown", "complete", "truncated"), "contact coverage missing")
+        if sample["availability"] == "unavailable":
+            _require(sample.get("rows") is None, "unavailable contact is not empty contact")
+    _require(payload["frame_map"] == [], "recording entry does not render frames")
+    _require(payload["replay"] == {"state_playback": "unverified", "action_replay": "unverified"}, "cannot self-certify replay")
+    if "episode_measurements" in payload:
+        from datafarm.kernel.episode_measurements import assert_measurements_valid
+        assert_measurements_valid(payload["episode_measurements"], payload)
+    if "event" in payload["termination"]:
+        from datafarm.render.terminal_capture import source_event
+        source_event(payload)
+    _consume_canonical_json(payload)
+
+
+def validate_episode(payload):
+    """Validate the complete Episode contract and return a detached copy."""
+    assert_episode_valid(payload)
+    return deepcopy(payload)
+
+
+class EpisodeRecorder:
+    """One reset-qualified initial state, one record per attempted owned physics step."""
+    def __init__(self, setup, *, max_steps, max_bytes):
+        _require(type(max_steps) is int and max_steps > 0 and type(max_bytes) is int and max_bytes > 0, "explicit recording caps required")
+        self.setup = deepcopy(setup)
+        self.max_steps, self.max_bytes = max_steps, max_bytes
+        self.states, self.actions, self.events = [], [], []
+        self._list_content_bytes = 0
+        self.closed = False
+        self.rejected_measurements = []
+
+    def _size(self, value):
+        _require(len(canonical_json_bytes(value)) <= self.max_bytes, "episode capture byte budget exhausted")
+
+    def _check_capture(self, *, extra_bytes=0, **fields):
+        # Empty arrays include the JSON delimiters. Account for their contents
+        # incrementally so a long recording never re-encodes its full history.
+        overhead = len(canonical_json_bytes({"actions": [], "states": [], "events": [], **fields}))
+        _require(overhead + self._list_content_bytes + extra_bytes <= self.max_bytes,
+                 "episode capture byte budget exhausted")
+
+    def _append(self, destination, value, **fields):
+        extra = len(canonical_json_bytes(value)) + bool(destination)
+        self._check_capture(extra_bytes=extra, **fields)
+        destination.append(value)
+        self._list_content_bytes += extra
+
+    def initial(self, state):
+        _require(not self.closed and not self.states, "initial state already captured")
+        value = validate_state(state, node_ids=self.setup["node_ids"], step=0, dt=self.setup["control_dt_s"])
+        self._size(value)
+        self.states.append(value)
+        self._list_content_bytes = len(canonical_json_bytes(value))
+
+    def rejected_measurement(self, value):
+        """Retain noncanonical raw readings separately; never round/repair them."""
+        self.rejected_measurements.append(deepcopy(value))
+
+    def event(self, value):
+        _require(not self.closed, "episode closed")
+        self._append(self.events, deepcopy(value), setup=self.setup)
+
+    def ensure_capacity(self, requested, metadata):
+        """Refuse a known step/byte budget exhaustion before target application."""
+        _require(not self.closed and len(self.states) == len(self.actions)+1 and len(self.actions) < self.max_steps, "recording step unavailable")
+        self._check_capture(setup=self.setup, next_input={"requested": requested, "command": metadata})
+
+    def input(self, requested, applied, metadata):
+        _require(not self.closed and len(self.states) == len(self.actions)+1 and len(self.actions) < self.max_steps, "recording step unavailable")
+        row = {"control_step": len(self.actions), "requested_joint_targets": deepcopy(requested),
+               "applied_joint_targets": deepcopy(applied), "application": "actuator_readback", "command": deepcopy(metadata)}
+        self._append(self.actions, row)
+
+    def measured(self, state):
+        _require(not self.closed and len(self.actions) == len(self.states), "no corresponding applied input")
+        value = validate_state(state, node_ids=self.setup["node_ids"], step=len(self.states), dt=self.setup["control_dt_s"])
+        self._append(self.states, value)
+
+    def finish(self, status, reason_code):
+        _require(not self.closed, "episode already closed")
+        payload = {"profile": PROFILE, "setup": deepcopy(self.setup), "actions": deepcopy(self.actions),
+                   "state_trace": deepcopy(self.states), "contacts": [deepcopy(s["contacts"]) for s in self.states],
+                   "events": deepcopy(self.events), "frame_map": [],
+                   "replay": {"state_playback": "unverified", "action_replay": "unverified"},
+                   "termination": {"status": status, "reason_code": reason_code,
+                                   "trace_complete": len(self.states) == len(self.actions)+1}, "judgement": "unverified"}
+        from datafarm.render.terminal_capture import terminal_event
+        payload["termination"]["event"] = terminal_event(payload)
+        checked = validate_episode(payload)
+        # Final outcome metadata has a bounded reserve; never discard raw states to fit it.
+        _require(len(canonical_json_bytes(checked)) <= self.max_bytes + 65536, "episode seal reserve exhausted")
+        self.closed = True
+        return checked
+
+    def document(self, payload, *, created_at):
+        checked = validate_episode(payload)
+        return ArtifactDocument(kind=IRKind.EPISODE, artifact_id=self.setup["episode_id"],
+            created_at=created_at, producer="b-scene-recorder",
+            predecessors=(), evidence=tuple(ArtifactRef.from_dict(self.setup[k]) for k in
+                ("request_ref", "original_request_ref", "task_ref", "scene_ref", "runtime_ref", "expert_ref")) +
+                ((ArtifactRef.from_dict(self.setup["task_contract_ref"]),) if self.setup.get("task_contract_ref") is not None else ()), payload=checked)
+
+
+def episode_identity(task_id, task_revision, attempt_id):
+    return storage_key("episode", {"task_id": logical_id(task_id), "task_revision": logical_id(task_revision),
+                                   "attempt_id": logical_id(attempt_id)})

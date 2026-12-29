@@ -1,0 +1,65 @@
+{
+  "schema": "datafarm.robot-mounts/1",
+  "description": "机器人包每个资产的安装几何，基座坐标系（URDF 根 link）、米。机器人始终无夹具表面安装：prepare 移除 tabletop_hardware_prims 指定的全部夹具五金，再从剩余基座实测包围盒导出 support_face_z_m 和 footprint_m。hardware_collider_prims 记录夹具碰撞 prim，tabletop_hardware_prims 包含需要移除的碰撞与可见五金，均为资产根相对路径。",
+  "assets": {
+    "airbot_single": {
+      "support_face_z_m": -0.0049,
+      "footprint_m": [
+        [
+          -0.13325,
+          -0.1385
+        ],
+        [
+          0.05625,
+          0.1385
+        ]
+      ],
+      "hardware_collider_prims": [
+        "Geometry/left_base_link/mount_plate_link"
+      ],
+      "tabletop_hardware_prims": [
+        "Geometry/left_base_link/mount_plate_link",
+        "Geometry/left_base_link/mount_plate_link_black",
+        "Geometry/left_base_link/mount_plate_link_screw_black"
+      ]
+    },
+    "airbot_dual": {
+      "support_face_z_m": 0.0,
+      "footprint_m": [
+        [
+          -0.13325,
+          -0.417
+        ],
+        [
+          0.05625,
+          0.417
+        ]
+      ],
+      "hardware_collider_prims": [
+        "Geometry/world/mount_plate_link",
+        "Geometry/world/mount_plate_link_1"
+      ],
+      "tabletop_hardware_prims": [
+        "Geometry/world/mount_plate_link",
+        "Geometry/world/mount_plate_link_1",
+        "Geometry/world/mount_plate_link_black",
+        "Geometry/world/mount_plate_link_black_1",
+        "Geometry/world/mount_plate_link_screw_black",
+        "Geometry/world/mount_plate_link_screw_black_1"
+      ]
+    },
+    "dualxarm": {
+      "support_face_z_m": 0.0,
+      "footprint_m": [
+        [
+          -0.5,
+          -0.75
+        ],
+        [
+          0.5,
+          0.75
+        ]
+      ]
+    }
+  }
+}
