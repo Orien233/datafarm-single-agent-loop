@@ -7,9 +7,8 @@
   ],
   "imports": [
     "isaaclab",
-    "torch",
-    "warp",
-    "newton"
+    "isaaclab_physx",
+    "torch"
   ],
   "system_tools": [
     "nvidia-smi",

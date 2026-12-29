@@ -176,8 +176,9 @@ def check_host(contract, tmp_path, monkeypatch):
     for name, function in (("reset_sim", simulation.reset), ("reset_scene", scene.reset),
                            ("initial", initial), ("robot", apply_robot), ("settle", settle)):
         calls.attach_mock(function, name)
-    args = SimpleNamespace(work=tmp_path, spec=spec_path, backend="newton_mjwarp", launcher=[],
-                           solver_substeps=None, nconmax=4096, njmax=8192, settle_s=0,
+    args = SimpleNamespace(work=tmp_path, spec=spec_path, backend="physx", launcher=[],
+                           solver_substeps=None, solver_type=1, min_pos_iters=4, min_vel_iters=1,
+                           nconmax=4096, njmax=8192, settle_s=0,
                            drift_tol=0.005, speed_tol=0.01, joint_tol_active=0.02,
                            joint_tol_passive=0.005, penetration_tol=0.003)
     yield SimpleNamespace(args=args, build=build, initial=initial, robot=apply_robot, settle=settle,

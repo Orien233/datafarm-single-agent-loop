@@ -11,8 +11,8 @@ from datafarm.simulation.robot_binding import BindingError
 
 @pytest.fixture
 def metadata(tmp_path, monkeypatch):
-    names = ('isaaclab_newton.controllers.differential_ik',
-             'isaaclab_newton.controllers.differential_ik_cfg')
+    names = ('isaaclab.controllers.differential_ik',
+             'isaaclab.controllers.differential_ik_cfg')
     files = {}
     for name in names:
         path = tmp_path / (name.replace('.', '/') + '.py')
@@ -22,7 +22,7 @@ def metadata(tmp_path, monkeypatch):
     owners = ['isaaclab']
     dist = SimpleNamespace(version='3.0.0', files=list(files.values()), locate_file=lambda p: p)
     monkeypatch.setattr(isaac_ik.importlib.metadata, 'packages_distributions',
-                        lambda: {'isaaclab_newton': owners})
+                        lambda: {'isaaclab': owners})
     requested = []
     def distribution(owner):
         requested.append(owner)
@@ -33,13 +33,13 @@ def metadata(tmp_path, monkeypatch):
     return files, owners, dist, requested
 
 
-@pytest.mark.parametrize('owner,version', [('isaaclab', '3.0.0'), ('isaaclab_newton', '2.9.1'),
-                                          ('isaaclab-newton', '3.0.0+split')])
+@pytest.mark.parametrize('owner,version', [('isaaclab', '3.0.0'), ('isaaclab_physx', '3.0.0'),
+                                          ('isaaclab-physx', '3.0.0+split')])
 def test_merged_and_split_actual_owner_version_and_hash(metadata, owner, version):
     files, owners, dist, requested = metadata
     owners[:] = [owner]
     dist.version = version
-    result = isaac_ik.newton_ik_distribution_identity()
+    result = isaac_ik.physx_ik_distribution_identity()
     assert set(result) == set(files)
     assert requested == [owner, owner]
     for name, row in result.items():
@@ -47,12 +47,12 @@ def test_merged_and_split_actual_owner_version_and_hash(metadata, owner, version
                        'source_sha256': hashlib.sha256(files[name].read_bytes()).hexdigest()}
 
 
-@pytest.mark.parametrize('owners_value', [[], ['isaaclab', 'isaaclab_newton'], ['unrelated-provider']])
+@pytest.mark.parametrize('owners_value', [[], ['isaaclab', 'isaaclab_physx'], ['unrelated-provider']])
 def test_missing_ambiguous_foreign_owner_rejected(metadata, owners_value):
     _, owners, _, _ = metadata
     owners[:] = owners_value
     with pytest.raises(BindingError, match='distribution owner'):
-        isaac_ik.newton_ik_distribution_identity()
+        isaac_ik.physx_ik_distribution_identity()
 
 
 def test_missing_distribution_metadata_not_replaced_by_module_version(metadata, monkeypatch):
@@ -60,7 +60,7 @@ def test_missing_distribution_metadata_not_replaced_by_module_version(metadata, 
         raise isaac_ik.importlib.metadata.PackageNotFoundError(name)
     monkeypatch.setattr(isaac_ik.importlib.metadata, 'distribution', missing)
     with pytest.raises(isaac_ik.importlib.metadata.PackageNotFoundError):
-        isaac_ik.newton_ik_distribution_identity()
+        isaac_ik.physx_ik_distribution_identity()
 
 
 @pytest.mark.parametrize('change', ['foreign_source', 'missing_inventory', 'empty_version'])
@@ -75,7 +75,7 @@ def test_source_inventory_and_version_fail_closed(metadata, tmp_path, monkeypatc
     else:
         dist.version = ''
     with pytest.raises(BindingError):
-        isaac_ik.newton_ik_distribution_identity()
+        isaac_ik.physx_ik_distribution_identity()
 
 
 def test_import_error_propagates_unchanged(metadata, monkeypatch):
@@ -84,24 +84,24 @@ def test_import_error_propagates_unchanged(metadata, monkeypatch):
         raise error
     monkeypatch.setattr(isaac_ik.importlib, 'import_module', fail)
     with pytest.raises(ImportError) as caught:
-        isaac_ik.newton_ik_distribution_identity()
+        isaac_ik.physx_ik_distribution_identity()
     assert caught.value is error
 
 
 def test_real_source_change_changes_identity_hash(metadata):
     files, _, _, _ = metadata
-    before = isaac_ik.newton_ik_distribution_identity()
+    before = isaac_ik.physx_ik_distribution_identity()
     name = next(iter(files))
     files[name].write_text('# changed real source\n')
-    after = isaac_ik.newton_ik_distribution_identity()
+    after = isaac_ik.physx_ik_distribution_identity()
     assert before[name]['source_sha256'] != after[name]['source_sha256']
 
 
-@pytest.mark.parametrize('owner', ['isaaclab', 'isaaclab_newton'])
+@pytest.mark.parametrize('owner', ['isaaclab', 'isaaclab_physx'])
 def test_real_distribution_record_inventory(tmp_path, monkeypatch, owner):
     import importlib.metadata
-    module_name = 'isaaclab_newton.controllers.differential_ik'
-    member = 'isaaclab_newton/controllers/differential_ik.py'
+    module_name = 'isaaclab.controllers.differential_ik'
+    member = 'isaaclab/controllers/differential_ik.py'
     source = tmp_path/member
     source.parent.mkdir(parents=True)
     source.write_bytes(b'# actual source bytes\n')
@@ -110,23 +110,24 @@ def test_real_distribution_record_inventory(tmp_path, monkeypatch, owner):
     (info/'METADATA').write_text('Metadata-Version: 2.1\nName: '+owner+'\nVersion: 3.0.0\n')
     (info/'RECORD').write_text(member+',,\n'+info.name+'/METADATA,,\n')
     dist = importlib.metadata.PathDistribution(info)
-    monkeypatch.setattr(isaac_ik.importlib.metadata, 'packages_distributions', lambda: {'isaaclab_newton': [owner]})
+    monkeypatch.setattr(isaac_ik.importlib.metadata, 'packages_distributions', lambda: {'isaaclab': [owner]})
     monkeypatch.setattr(isaac_ik.importlib.metadata, 'distribution', lambda name: dist)
     monkeypatch.setattr(isaac_ik.importlib, 'import_module', lambda name: SimpleNamespace(__file__=str(source)))
-    result = isaac_ik.module_distribution_identity(module_name, allowed_owners=('isaaclab', 'isaaclab_newton'))
+    result = isaac_ik.module_distribution_identity(module_name, allowed_owners=('isaaclab', 'isaaclab_physx'))
     assert result['owner'] == owner and result['version'] == '3.0.0'
     assert result['source_sha256'] == hashlib.sha256(source.read_bytes()).hexdigest()
     foreign = tmp_path/'elsewhere.py'
     foreign.write_bytes(source.read_bytes())
     monkeypatch.setattr(isaac_ik.importlib, 'import_module', lambda name: SimpleNamespace(__file__=str(foreign)))
     with pytest.raises(BindingError, match='Foreign module source'):
-        isaac_ik.module_distribution_identity(module_name, allowed_owners=('isaaclab', 'isaaclab_newton'))
+        isaac_ik.module_distribution_identity(module_name, allowed_owners=('isaaclab', 'isaaclab_physx'))
 
 
 def test_backend_manifest_uses_resolved_distribution_identity():
     import inspect
     source = inspect.getsource(isaac_ik.IsaacLabIKBackend.__init__)
-    assert 'distribution_identity = newton_ik_distribution_identity()' in source
+    assert 'distribution_identity = physx_ik_distribution_identity()' in source
     assert 'runtime_distributions=distribution_identity' in source
-    assert '"isaaclab_newton": newton_lab_version' in source
-    assert '("isaaclab", "isaaclab_newton", "newton"' not in source
+    assert 'backend="isaaclab_physx_differential_ik"' in source
+    assert '"isaaclab_physx": lab_version' in source
+    assert 'isaaclab_newton' not in source

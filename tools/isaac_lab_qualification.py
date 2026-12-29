@@ -350,7 +350,7 @@ def runtime_provenance(config, ready):
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA_REQUIRED_NO_CPU_FALLBACK")
     versions = {}
-    for name in ("isaaclab", "isaacsim", "isaaclab-newton", "newton", "warp-lang", "torch"):
+    for name in ("isaaclab", "isaaclab-physx", "isaacsim", "isaaclab-newton", "newton", "warp-lang", "torch"):
         try:
             versions[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
@@ -925,12 +925,10 @@ def live_run(config, ready, output, *, rtx_process=None):
         if rtx_process is not None:
             report["provenance"]["rtx_process"] = rtx_process
         import torch
-        import warp as wp
         torch.manual_seed(config["seed"])
-        wp.config.enable_backward = False
         from isaaclab.app import add_launcher_args, launch_simulation
         from datafarm.entry.scene_files import robot_descriptor
-        from datafarm.adapters.sim import scene_runtime
+        from datafarm.adapters.sim import isaac_scene, scene_runtime
         runtime = resolved["runtime_profile"]
         graph = resolved["graph"]
         robot_node = next(n for n in graph["nodes"] if n["semantic_tag"] == "robot")
@@ -938,15 +936,13 @@ def live_run(config, ready, output, *, rtx_process=None):
         descriptor, _ = robot_descriptor(package, runtime["robot_profile"])
         sys.path.insert(0, str(package))
         from robot_profiles import make_simulation_cfg, make_robot_cfg
-        cfg = make_simulation_cfg(runtime["robot_profile"], "newton_mjwarp")
-        cfg.physics.load_visual_shapes = True
-        cfg.physics.solver_cfg.nconmax = runtime["solver"]["nconmax"]
-        cfg.physics.solver_cfg.njmax = runtime["solver"]["njmax"]
+        cfg = isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, runtime["robot_profile"])
         scene_runtime.configure_solver_substeps(cfg, runtime)
         launcher = parse_launcher_args(add_launcher_args, config.get("launcher_args"))
         launcher.physics = None
+        launcher.require_kit = True
         if spec["engine"] == "isaac_rtx":
-            launcher.require_kit, launcher.enable_cameras = True, True
+            launcher.enable_cameras = True
         with launch_simulation(cfg, launcher):
             import isaaclab.sim as sim_utils
             from isaaclab.scene import InteractiveScene
@@ -956,8 +952,9 @@ def live_run(config, ready, output, *, rtx_process=None):
             sim = sim_utils.SimulationContext(cfg)
             if not str(sim.device).startswith("cuda"):
                 raise RuntimeError("SIMULATION_GPU_REQUIRED")
-            cls = scene_runtime.scene_config(resolved, make_robot_cfg(runtime["robot_profile"], "newton_mjwarp"),
-                                             drawer_damping=runtime["articulated_fixture_drive"]["damping"])
+            cls = scene_runtime.scene_config(
+                resolved, isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, runtime["robot_profile"]),
+                drawer_damping=runtime["articulated_fixture_drive"]["damping"])
             scene_cfg = cls(num_envs=1, env_spacing=4.)
             # Semantic tags only: no geometry, material, visibility or dynamics edits.
             # Official Newton mapper uses nearest labelled ancestor for instance grouping.

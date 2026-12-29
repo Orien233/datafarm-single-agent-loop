@@ -7,7 +7,9 @@ independently frozen Judge, authors and verifies an Expert policy, runs bounded 
 collection and observation quality checks, and exports action-labelled HDF5 episodes.
 
 It takes no real calibration episode and renders no video-model observations: its output is
-**synthetic simulation data** (never reported as real-ready data).
+**synthetic simulation data** (never reported as real-ready data). The Isaac simulation line runs
+on **Isaac Lab 3.0 + PhysX** (`isaaclab_physx` / `PhysxCfg` + Isaac RTX), alongside the portable
+`mujoco_native` backend.
 
 ## Architecture: Codex IS the Single-Agent Loop Harness
 

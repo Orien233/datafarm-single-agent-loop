@@ -201,7 +201,7 @@ def refuse_links(workspace: Path) -> list[str]:
 
 
 def check_with_tool(*, python: str, tools: Path, env_script: str | None, timeout_s: float,
-                    tolerances: Mapping[str, Any], backend: str = "newton_mjwarp",
+                    tolerances: Mapping[str, Any], backend: str = "physx",
                     mujoco_config: Path | None = None) -> RunCheck:
     """主机物理闸门：用 Isaac Lab 解释器跑 `tools/scene_assemble.py check`，读它写的 `check.json`。
 
@@ -322,7 +322,7 @@ def visual_with_tool(*, python: str, tools: Path, env_script: str | None, settin
 
 
 def prepare_with_tool(*, python: str, cache: Path, robot_package: Path, endpoint: str,
-                      backend: str = "newton_mjwarp", mujoco_recipes: Path | None = None):
+                      backend: str = "physx", mujoco_recipes: Path | None = None):
     """主机 prepare：缓存里缺的 SimReady 资产先 `tools/simready.py fetch`，再跑 `tools/scene_assemble.py prepare`
     子进程；任一步失败时把日志尾部放进 `PrepareError`。"""
     tools = repository_root() / "tools"
@@ -383,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rules", type=Path, default=repository_root() / "configs" / "scene-roles.json")
     parser.add_argument("--prepare-python", default=sys.executable,
                         help="interpreter with pxr + coacd for tools/scene_assemble.py prepare")
-    parser.add_argument("--backend", choices=("newton_mjwarp", "mujoco_native"), default="newton_mjwarp")
+    parser.add_argument("--backend", choices=("physx", "mujoco_native"), default="physx")
     parser.add_argument("--mujoco-config", type=Path, help="native robot, control, solver and initial state configuration")
     parser.add_argument("--mujoco-recipes", type=Path, help="source-bound recipe map for native asset migration")
     parser.add_argument("--check-python", default=None,

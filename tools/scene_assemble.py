@@ -45,7 +45,7 @@ def prepare(args) -> int:
     spec = load_json(args.spec)
     layout.validate_robot_mount(spec['robot'])
     if getattr(args, 'contact_config', None) is not None and args.migrate_mujoco:
-        raise ValueError('Newton contact config cannot be migrated silently to native MuJoCo')
+        raise ValueError('PhysX contact config cannot be migrated silently to native MuJoCo')
     contact = usd_assets.load_contact_config(getattr(args, 'contact_config', None), backend=args.backend,
                                             asset_ids=[a['asset_id'] for a in spec['assets']] + [spec['robot']['asset_id']])
     work = Path(args.work)
@@ -85,7 +85,7 @@ def prepare(args) -> int:
             asset_id=asset['asset_id'], role=asset['role'], fetch=fetch, inspection=inspection, usd_ref=usd_ref,
             inspection_ref=inspection_ref, collision_ref=collision_ref,
             collision_bbox=(report['hull_bbox_min_m'], report['hull_bbox_max_m']), physical=report['bodies'],
-            notes=f"collision: CoACD convex hulls {report['coacd']} replace the upstream meshes for MuJoCo Warp")
+            notes=f"collision: CoACD convex hulls {report['coacd']} replace the upstream meshes for PhysX")
         record_ref = store.put_json('ir.asset-record', record)
         prepared['assets'][asset['asset_id']] = {
             'record': record_ref.to_dict(), 'body': asset['body'], 'wrapper': str(wrapper.resolve()),
@@ -200,8 +200,6 @@ def check(args) -> int:
     initial_robot_joints = layout.robot_joint_state(robot_spec, descriptor)
     sys.path.insert(0, str(package))
 
-    import warp as wp
-    wp.config.enable_backward = False
     from isaaclab.app import add_launcher_args, launch_simulation
     parser = argparse.ArgumentParser()
     add_launcher_args(parser)
@@ -217,24 +215,30 @@ def check(args) -> int:
                   'pose': planned['robot_base_pose']}
     if 'joint_state' in robot_spec:
         robot_node['joint_state'] = initial_robot_joints
-    sim_cfg = make_simulation_cfg(robot_spec['package_asset'], 'newton_mjwarp')
+    sim_cfg = isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, robot_spec['package_asset'])
+    solver_cfg: dict[str, int] = {
+        'solver_type': int(getattr(args, 'solver_type', 1)),
+        'min_position_iteration_count': int(getattr(args, 'min_pos_iters', 4)),
+        'min_velocity_iteration_count': int(getattr(args, 'min_vel_iters', 1)),
+    }
     if args.solver_substeps is not None:
-        configure_solver_substeps(sim_cfg, {'solver': {'num_substeps': args.solver_substeps}})
-    sim_cfg.physics.solver_cfg.nconmax = args.nconmax
-    sim_cfg.physics.solver_cfg.njmax = args.njmax
+        solver_cfg['num_substeps'] = args.solver_substeps
+    configure_solver_substeps(sim_cfg, {'solver': solver_cfg})
     launcher_args.physics = None
+    launcher_args.require_kit = True
     by_asset = {k: v for k, v in prepared['assets'].items() if v['body'] != 'robot'}
     wrappers = {k: v['wrapper'] for k, v in prepared['assets'].items() if 'wrapper' in v}
     with launch_simulation(sim_cfg, launcher_args):
         sim = sim_utils.SimulationContext(sim_cfg)
-        cfg_cls = isaac_scene.build_scene_cfg(nodes=nodes, assets=by_asset, wrappers=wrappers,
-                                              robot_cfg=make_robot_cfg(robot_spec['package_asset'], 'newton_mjwarp'),
-                                              robot_node=robot_node, drawer_damping=asset_records.PRISMATIC_DAMPING)
+        cfg_cls = isaac_scene.build_scene_cfg(
+            nodes=nodes, assets=by_asset, wrappers=wrappers,
+            robot_cfg=isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, robot_spec['package_asset']),
+            robot_node=robot_node, drawer_damping=asset_records.PRISMATIC_DAMPING)
         started = time.time()
         scene = InteractiveScene(cfg_cls(num_envs=1, env_spacing=4.0))
         sim.reset()
         scene.reset()
-        verify_solver_substeps(sim, {'solver': {'num_substeps': sim_cfg.physics.num_substeps}})
+        verify_solver_substeps(sim, {'solver': solver_cfg})
         print(f'scene loaded in {time.time() - started:.1f}s', flush=True)
         initial_joints = isaac_scene.apply_initial_state(sim, scene, nodes=nodes, assets=by_asset)
         initial_robot_readback = isaac_scene.apply_robot_joint_state(sim, scene, robot_node, descriptor=descriptor)
@@ -264,11 +268,18 @@ def check(args) -> int:
             print(f"probe {probe['name']}: ok={result['ok']} rest {result['rest_m']} touching {result['touching']}",
                   flush=True)
         runtime_profile = {
-            'schema': 'datafarm.sim-runtime-profile/1', 'backend': 'newton_mjwarp',
+            'schema': 'datafarm.sim-runtime-profile/1', 'backend': 'physx',
             'physics_dt_s': sim.get_physics_dt(), 'control_hz': 120,
-            'solver': {'integrator': sim_cfg.physics.solver_cfg.integrator, 'nconmax': args.nconmax,
-                       'njmax': args.njmax, 'num_substeps': sim_cfg.physics.num_substeps,
-                       'use_mujoco_contacts': sim_cfg.physics.solver_cfg.use_mujoco_contacts},
+            'solver': {
+                'solver_type': int(getattr(sim_cfg.physics, 'solver_type', solver_cfg['solver_type'])),
+                'min_position_iteration_count': int(getattr(
+                    sim_cfg.physics, 'min_position_iteration_count', solver_cfg['min_position_iteration_count'])),
+                'min_velocity_iteration_count': int(getattr(
+                    sim_cfg.physics, 'min_velocity_iteration_count', solver_cfg['min_velocity_iteration_count'])),
+                'enable_ccd': bool(getattr(sim_cfg.physics, 'enable_ccd', False)),
+                'enable_stabilization': bool(getattr(sim_cfg.physics, 'enable_stabilization', False)),
+                **({'num_substeps': args.solver_substeps} if args.solver_substeps is not None else {}),
+            },
             'articulated_fixture_drive': {'stiffness': 0.0, 'damping': asset_records.PRISMATIC_DAMPING},
             'robot_profile': robot_spec['package_asset']}
     evidence = {'initial_joint_state': initial_joints, 'initial_robot_joint_state': initial_robot_readback,
@@ -309,12 +320,12 @@ def main() -> int:
         p.add_argument('--spec', type=Path, required=True)
         p.add_argument('--work', type=Path, required=True)
         if name in ('prepare', 'check'):
-            p.add_argument('--backend', choices=('newton_mjwarp', 'mujoco_native'), default='newton_mjwarp')
+            p.add_argument('--backend', choices=('physx', 'mujoco_native'), default='physx')
         if name == 'prepare':
             p.add_argument('--cache', type=Path, required=True, help='SimReady fetch cache (tools/simready.py fetch)')
             p.add_argument('--robot-package', type=Path, required=True)
             p.add_argument('--contact-config', type=Path,
-                           help='explicit task-local source-bound contact overrides (Newton/MJWarp only)')
+                           help='explicit task-local source-bound contact overrides (PhysX only)')
             p.add_argument('--robot-retrieved-at', default='2026-11-13T00:00:00Z')
             p.add_argument('--migrate-mujoco', action='store_true', help='prepare portable MuJoCo asset packages')
             p.add_argument('--mujoco-recipes', type=Path, help='source-bound MuJoCo migration recipes')
@@ -331,10 +342,16 @@ def main() -> int:
                            help='drift above which a passive joint is reported as moved (not an acceptance bound; '
                                 'passive joints are gated by limits and new contacts)')
             p.add_argument('--penetration-tol', type=float, default=0.003)
+            p.add_argument('--solver-type', type=int, choices=(0, 1), default=1,
+                           help='PhysX solver type (0=PGS, 1=TGS)')
+            p.add_argument('--min-pos-iters', type=int, default=4,
+                           help='PhysX minimum position solver iteration count')
+            p.add_argument('--min-vel-iters', type=int, default=1,
+                           help='PhysX minimum velocity solver iteration count')
             p.add_argument('--nconmax', type=int, default=4096)
             p.add_argument('--njmax', type=int, default=8192)
             p.add_argument('--solver-substeps', type=int,
-                           help='Internal Newton solver steps per control period')
+                           help='Optional internal solver steps per control period')
     args, rest = parser.parse_known_args()
     args.launcher = rest
     return {'prepare': prepare, 'plan': plan, 'check': check}[args.command](args)

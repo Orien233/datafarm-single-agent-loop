@@ -46,8 +46,6 @@ def snapshot(args) -> int:
     views = fixed_views(graph, resolved['records'], width=args.width, height=args.height)
     spec = {'engine': 'isaac_rtx', 'views': views}
 
-    import warp as wp
-    wp.config.enable_backward = False
     from isaaclab.app import add_launcher_args, launch_simulation
     parser = argparse.ArgumentParser()
     add_launcher_args(parser)
@@ -65,9 +63,10 @@ def snapshot(args) -> int:
         from datafarm.adapters.render.isaac.playback import Playback
         from datafarm.adapters.sim import isaac_scene
 
-        sim = sim_utils.SimulationContext(make_simulation_cfg(profile, 'newton_mjwarp'))
-        cfg_cls = scene_runtime.scene_config(resolved, make_robot_cfg(profile, 'newton_mjwarp'),
-                                             drawer_damping=runtime['articulated_fixture_drive']['damping'])
+        sim = sim_utils.SimulationContext(isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, profile))
+        cfg_cls = scene_runtime.scene_config(
+            resolved, isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, profile),
+            drawer_damping=runtime['articulated_fixture_drive']['damping'])
         scene = InteractiveScene(cfg_cls(num_envs=1, env_spacing=4.0))
         player = Playback(sim, scene, scene_graph=graph, spec=spec, descriptor=descriptor)
         player.add_cameras()

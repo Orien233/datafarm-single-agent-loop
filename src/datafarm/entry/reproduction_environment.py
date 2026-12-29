@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PROFILES = ("core", "native-mujoco", "isaac-lab", "isaac-rtx")
 MARKER = ".datafarm-environment.json"
 PIP = {"version": "25.3", "url": "https://files.pythonhosted.org/packages/44/3c/d717024885424591d5376220b5e836c2d5293ce2011523c9de23ff7bf068/pip-25.3-py3-none-any.whl", "sha256": "9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd"}
-VERSIONS = {"numpy": "numpy", "pydantic": "pydantic", "Pillow": "Pillow", "h5py": "h5py", "opencv-python-headless": "opencv-python-headless", "torch": "torch", "mujoco": "mujoco", "isaaclab": "isaaclab", "isaacsim": "isaacsim", "newton": "newton", "warp-lang": "warp-lang", "mujoco-mjx": "mujoco-mjx", "mujoco-warp": "mujoco-warp", "av": "av", "pyarrow": "pyarrow"}
+VERSIONS = {"numpy": "numpy", "pydantic": "pydantic", "Pillow": "Pillow", "h5py": "h5py", "opencv-python-headless": "opencv-python-headless", "torch": "torch", "mujoco": "mujoco", "isaaclab": "isaaclab", "isaaclab-physx": "isaaclab-physx", "isaacsim": "isaacsim", "newton": "newton", "warp-lang": "warp-lang", "mujoco-mjx": "mujoco-mjx", "mujoco-warp": "mujoco-warp", "av": "av", "pyarrow": "pyarrow"}
 ENV_PURPOSES = {"MUJOCO_GL": "select EGL for native rendering", "PYOPENGL_PLATFORM": "select EGL OpenGL loader", "PYTHONPATH": "explicit source import paths; use absolute paths", "CUDA_VISIBLE_DEVICES": "GPU visibility scope", "DATAFARM_BINDINGS": "deployment-local path mapping (never copied)", "HTTP_PROXY": "optional network transport", "HTTPS_PROXY": "optional network transport"}
 
 

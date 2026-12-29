@@ -43,6 +43,13 @@ enforced on the host:
 | **Independent Delivery Review** | `datafarm gate independent-review` | Fresh `task-verifier` subagent with verified disjoint `session_id`; host writes `.runtime/reviews/<id>/completion.json` |
 | **Expert Execution** | `expert/audit.py` + `adapters/sandbox/` + `judge/worker.py` | Static AST audit, OS sandbox (`bwrap`/`proot`), isolated `-I -S -B` Judge worker, `ManifestGuard` tamper detection |
 
+## Simulation Backends
+
+- **Isaac Line (PhysX)**: Isaac Lab 3.0 with `isaaclab_physx` (`PhysxCfg` TGS solver,
+  `PhysxArticulationCfg`, `PhysxArticulationAPI` / `PhysxCollisionAPI`, `omni.physx` contact
+  reports, `isaaclab.controllers.differential_ik` DLS IK) and Isaac RTX rendering.
+- **Native MuJoCo Line (`mujoco_native`)**: portable MuJoCo 3.12 simulation and EGL rendering.
+
 ## Package Layering (`import-linter` — 6/6 Contracts Kept)
 
 Imports point downward only, enforced by `make lint` (`[tool.importlinter]` in `pyproject.toml`):

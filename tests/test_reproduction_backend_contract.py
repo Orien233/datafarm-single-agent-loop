@@ -157,7 +157,7 @@ def test_backend_pins_and_clocks_are_not_interchangeable():
     import ast
     from datafarm.ir import scene_graph, render_spec
 
-    assert scene_graph.BACKEND == {"name": "isaaclab", "version": "3.0.0", "physics": "newton_mjwarp"}
+    assert scene_graph.BACKEND == {"name": "isaaclab", "version": "3.0.0", "physics": "physx"}
     assert scene_graph.NATIVE_MUJOCO_BACKEND == {"name": "mujoco", "version": "3.12.0", "physics": "mujoco_native"}
     assert scene_graph.CONTROL_HZ == 120
     assert render_spec.ENGINES == ("isaac_rtx", "newton_warp", "mujoco_native")

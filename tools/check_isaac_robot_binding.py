@@ -24,8 +24,6 @@ if args.output.exists():
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 sys.path.insert(0, str(args.runtime_root.resolve()))
 
-import warp as wp
-wp.config.enable_backward = False
 from isaaclab.app import AppLauncher, launch_simulation
 AppLauncher.add_app_launcher_args(parser)
 # Parse launcher defaults after adding its arguments; caller flags remain validated.
@@ -33,6 +31,7 @@ args = parser.parse_args()
 from isaaclab.scene import InteractiveScene
 import isaaclab.sim as sim_utils
 from robot_profiles import asset_paths, make_simulation_cfg, make_robot_scene_cfg
+from datafarm.adapters.sim import isaac_scene
 from datafarm.simulation.robot_binding import BindingError, discover_urdf
 from datafarm.simulation.isaac_robot import IsaacRobotAPI, tensor
 from datafarm.simulation.robot_semantics import file_mesh_resolver
@@ -40,11 +39,12 @@ from datafarm.simulation.robot_semantics import file_mesh_resolver
 urdf, _ = asset_paths(args.asset)
 descriptor = discover_urdf(Path(urdf).read_bytes(), file_mesh_resolver(urdf, args.asset_root))
 profile = json.loads(args.profile.read_text(encoding='utf-8-sig')) if args.profile else None
-cfg = make_simulation_cfg(args.asset, 'newton_mjwarp')
+cfg = isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, args.asset)
 args.physics = None
+args.require_kit = True
 with launch_simulation(cfg, args):
     sim = sim_utils.SimulationContext(cfg)
-    scene = InteractiveScene(make_robot_scene_cfg(args.asset, 'newton_mjwarp'))
+    scene = InteractiveScene(isaac_scene.resolve_physx_robot_cfg(make_robot_scene_cfg, args.asset))
     sim.reset()
     robot = scene['robot']
     api = IsaacRobotAPI(robot, descriptor, profile)
@@ -149,11 +149,17 @@ with launch_simulation(cfg, args):
     provenance = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in (Path(__file__), api_module, discovery_module,
                             api_module.with_name('robot_semantics.py'))}
+    versions = {}
+    for pkg in ('isaaclab', 'isaaclab-physx', 'torch'):
+        try:
+            versions[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            versions[pkg] = None
     args.output.write_text(json.dumps(dict(binding=api.binding, before=before, after=after,
                                           command=result, passive_commands_rejected=rejected,
                                           model_semantics_checks=semantic_checks,
                                           code_sha256=provenance,
-                                          versions={n: importlib.metadata.version(n) for n in ('isaaclab', 'torch', 'newton')},
+                                          versions=versions,
                                           scope='live API integration; optional free-space width/FK check; no grasp/task acceptance'),
                                      indent=2, allow_nan=False), encoding='utf-8')
 if any(not c['passed'] or not c['tcp_fk']['passed'] for c in semantic_checks):

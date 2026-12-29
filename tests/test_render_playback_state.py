@@ -102,7 +102,7 @@ class SyntheticEpisodeTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("synthetic_episode", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        graph = {"backend": {"name": "isaaclab", "version": "3.0.0", "physics": "newton_mjwarp"},
+        graph = {"backend": {"name": "isaaclab", "version": "3.0.0", "physics": "physx"},
                  "robot": {"controlled_joints": ["left_joint1", "left_g2_joint"]},
                  "nodes": [
                      {"node_id": "object.table", "asset_id": "asset.table", "semantic_tag": "table",

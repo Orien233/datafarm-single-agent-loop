@@ -372,7 +372,7 @@ def check_runner(tmp_path, document, exit_code=0, *, mujoco_config=None):
                       f"sys.exit({exit_code})\n", encoding="utf-8")
     return check_with_tool(python=sys.executable, tools=tools, env_script=None, timeout_s=60,
                            tolerances=CHECK_DEFAULTS,
-                           backend="newton_mjwarp" if mujoco_config is None else "mujoco_native",
+                           backend="physx" if mujoco_config is None else "mujoco_native",
                            mujoco_config=mujoco_config)
 
 

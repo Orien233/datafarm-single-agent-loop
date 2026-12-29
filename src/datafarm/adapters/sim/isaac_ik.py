@@ -1,4 +1,4 @@
-"""Isaac Lab 原生 Newton 微分 IK；只计算建议，不推进或重置物理。"""
+"""Isaac Lab 原生 PhysX 微分 IK；只计算建议，不推进或重置物理。"""
 from copy import deepcopy
 import hashlib
 import importlib.metadata
@@ -41,15 +41,20 @@ def module_distribution_identity(module_name, *, allowed_owners):
             'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest()}
 
 
-def newton_ik_distribution_identity():
-    """Lab3 merged and older split wheels must authenticate both controller modules."""
-    names = ('isaaclab_newton.controllers.differential_ik',
-             'isaaclab_newton.controllers.differential_ik_cfg')
-    records = {name: module_distribution_identity(name, allowed_owners=('isaaclab', 'isaaclab_newton'))
+def physx_ik_distribution_identity():
+    """Authenticate both Isaac Lab differential IK controller modules against installed metadata."""
+    names = ('isaaclab.controllers.differential_ik',
+             'isaaclab.controllers.differential_ik_cfg')
+    records = {name: module_distribution_identity(name, allowed_owners=('isaaclab', 'isaaclab_physx'))
                for name in names}
     if len({(row['owner'], row['version']) for row in records.values()}) != 1:
-        raise BindingError('Newton IK controller distribution identity differs')
+        raise BindingError('Isaac Lab IK controller distribution identity differs')
     return records
+
+
+def newton_ik_distribution_identity():
+    """Backward-compatible alias delegating to Isaac Lab PhysX differential IK identity."""
+    return physx_ik_distribution_identity()
 
 
 def _tensor(value):
@@ -88,8 +93,8 @@ class IsaacLabIKBackend:
     def __init__(self, api, profile):
         # 重依赖仅在显式绑定时加载；包导入不启动应用、不加载模型。
         import torch
-        from isaaclab_newton.controllers.differential_ik import NewtonDifferentialIKController
-        from isaaclab_newton.controllers.differential_ik_cfg import NewtonDifferentialIKControllerCfg
+        from isaaclab.controllers.differential_ik import DifferentialIKController
+        from isaaclab.controllers.differential_ik_cfg import DifferentialIKControllerCfg
 
         self.api, self.robot, self.profile = api, api.robot, profile
         self.joint_names = control_chain(api.binding)
@@ -148,29 +153,29 @@ class IsaacLabIKBackend:
         self._lower, self._upper = lower, upper
         self._controllers = {}
         for mode in ("position", "pose"):
-            cfg = NewtonDifferentialIKControllerCfg(
-                bandwidth=profile.bandwidth_s_inv, damping=profile.damping,
-                axis_weight=(1, 1, 1, 0, 0, 0) if mode == "position" else (1, 1, 1, 1, 1, 1),
-                use_joint_limit_avoidance=use_limits,
+            cfg = DifferentialIKControllerCfg(
+                command_type=mode,
+                use_relative_mode=False,
+                ik_method="dls",
+                ik_params={"lambda_val": profile.damping},
                 joint_limit_avoidance_gain=profile.joint_limit_avoidance_gain,
                 joint_limit_avoidance_margin=profile.joint_limit_margin,
-                null_space_damping=profile.damping if use_limits else None)
-            controller = NewtonDifferentialIKController(cfg, 1, len(self.joint_names), str(q.device))
+            )
+            controller = DifferentialIKController(cfg, 1, str(q.device))
             if use_limits:
                 controller.set_joint_pos_limits(torch.tensor(lower, device=q.device), torch.tensor(upper, device=q.device))
             self._controllers[mode] = controller
         import inspect
-        import newton.controllers
         from datafarm.simulation import isaac_robot
         from . import isaac_control
-        sources = {"native_controller": Path(inspect.getfile(NewtonDifferentialIKController)),
-                   "native_config": Path(inspect.getfile(NewtonDifferentialIKControllerCfg)),
-                   "newton_controller": Path(inspect.getfile(newton.controllers.ControllerDifferentialIKModelFree)),
+        sources = {"native_controller": Path(inspect.getfile(DifferentialIKController)),
+                   "native_config": Path(inspect.getfile(DifferentialIKControllerCfg)),
                    "robot_api": Path(isaac_robot.__file__), "host_adapter": Path(isaac_control.__file__),
                    "adapter": Path(__file__), "control_contract": Path(inspect.getfile(type(profile)))}
-        distribution_identity = newton_ik_distribution_identity()
-        newton_lab_version = next(iter(distribution_identity.values()))["version"]
-        manifest = dict(schema_version="tcp-ik-binding/1", robot_binding_sha256=self._binding_hash,
+        distribution_identity = physx_ik_distribution_identity()
+        lab_version = next(iter(distribution_identity.values()))["version"]
+        manifest = dict(schema_version="tcp-ik-binding/1", backend="isaaclab_physx_differential_ik",
+                        robot_binding_sha256=self._binding_hash,
                         profile_sha256=digest(profile.to_dict()), joint_names=list(self.joint_names),
                         tcp=deepcopy(api.binding["semantics"]["tcp"]), solver="damped_least_squares",
                         pose_convention="world_xyzw", base_dofs_commanded=False,
@@ -179,9 +184,8 @@ class IsaacLabIKBackend:
                                             "stiffness": self._stiffness.detach().cpu().tolist(),
                                             "damping": self._damping.detach().cpu().tolist(),
                                             "effort_limits": self._effort.detach().cpu().tolist()},
-                        runtime_versions={**{n: importlib.metadata.version(n) for n in
-                                            ("isaaclab", "newton", "warp-lang", "torch")},
-                                          "isaaclab_newton": newton_lab_version},
+                        runtime_versions={**{n: importlib.metadata.version(n) for n in ("isaaclab", "torch")},
+                                          "isaaclab_physx": lab_version},
                         runtime_distributions=distribution_identity,
                         sources={n: hashlib.sha256(p.read_bytes()).hexdigest() for n, p in sources.items()})
         self.manifest = dict(manifest, sha256=digest(manifest))
@@ -234,8 +238,11 @@ class IsaacLabIKBackend:
             raise ControlFault("INVALID_ARGUMENT")
         current, jac, q = self._kinematics()
         desired = torch.tensor([[*target["position_m"], *target["quaternion_xyzw"]]], device=q.device, dtype=torch.float32)
+        ctrl = self._controllers[mode]
+        cmd = desired[:, :3] if mode == "position" else desired
         try:
-            output = self._controllers[mode].compute(current, desired, jac, q, self.profile.dt_s).clone()
+            ctrl.set_command(cmd, ee_pos=current[:, :3], ee_quat=current[:, 3:7])
+            output = ctrl.compute(current[:, :3], current[:, 3:7], jac, q).clone()
         except Exception:
             raise ControlFault("IK_BACKEND_ERROR") from None
         if tuple(output.shape) != tuple(q.shape) or not torch.isfinite(output).all():

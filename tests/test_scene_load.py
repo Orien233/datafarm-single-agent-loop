@@ -152,7 +152,7 @@ class SceneLoadTests(unittest.TestCase):
         manager = SimpleNamespace(_num_substeps=4)
         simulation = SimpleNamespace(physics_manager=manager)
         with patch.object(scene_runtime.isaac_scene, "apply_initial_state") as apply_initial_state:
-            with self.assertRaisesRegex(ValueError, "active Newton solver substeps differ"):
+            with self.assertRaisesRegex(ValueError, "active solver substeps differ"):
                 scene_runtime.initialize(simulation, object(), resolved, reset=Mock(), settle_steps=0)
             apply_initial_state.assert_not_called()
 

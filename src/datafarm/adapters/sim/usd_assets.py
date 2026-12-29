@@ -400,7 +400,7 @@ def prepare_collision(fetch_root: Path, output_dir: Path, cache_dir: Path, *,
     out.SetDefaultPrim(top)
     for name in root.GetVariantSets().GetNames():
         if name in ("PhysX", "Newton", "MuJoCo"):
-            top.GetVariantSets().AddVariantSet(name).SetVariantSelection("Enabled" if name == "Newton" else "Disabled")
+            top.GetVariantSets().AddVariantSet(name).SetVariantSelection("Enabled" if name == "PhysX" else "Disabled")
     cache = UsdGeom.XformCache()
     report: dict[str, Any] = {"schema": WRAPPER_SCHEMA, "asset": manifest["asset"], "coacd": params,
                               "source_root_usd": source.relative_to(fetch_root).as_posix(), "bodies": {}}
@@ -578,12 +578,12 @@ def robot_collision_wrapper(source: Path, target: Path, activate_off: Sequence[s
 def anchor_to_world(wrapper: Path, body: str, joint_name: str = "datafarm_world_anchor") -> dict[str, Any]:
     """把铰接资产的基座刚体（`body`，`prim_ref` 形式）锚到世界，并补齐缺失的 articulation 根 API。
 
-    - 固定关节：body0 指向资产根 Xform（Newton 视为世界），照搬已验收 AIRBOT 资产 `root_joint` 的写法；
+    - 固定关节：body0 指向资产根 Xform（PhysX 视为世界），照搬已验收 AIRBOT 资产 `root_joint` 的写法；
       资产在场景中的位姿仍由 init_state 决定。
     - 有些 SimReady 铰接资产只写了 `PhysicsPrismaticJoint` 和刚体，没有 `ArticulationRootAPI`
-      （实测 `cabinet_file_d04`）。Isaac Lab 3.0 + Newton 按 prim 路径解析铰接根，缺它的资产 spawn 时报
+      （实测 `cabinet_file_d04`）。Isaac Lab 3.0 + PhysX 按 prim 路径解析铰接根，缺它的资产 spawn 时报
       “No articulation-root targets matched …”。这里在基座刚体上补 `PhysicsArticulationRootAPI` 与
-      `NewtonArticulationRootAPI`，与已验证的 AIRBOT / fixture 资产写法一致；补过什么写进返回证据。
+      `PhysxArticulationAPI`，与已验证的 AIRBOT / fixture 资产写法一致；补过什么写进返回证据。
     """
     _, Sdf, Usd, _, UsdPhysics, _ = _pxr()
     stage = Usd.Stage.Open(str(wrapper))
@@ -599,46 +599,45 @@ def anchor_to_world(wrapper: Path, body: str, joint_name: str = "datafarm_world_
         if not prim or not prim.IsValid():
             raise ValueError(f"{Path(wrapper).name}: anchor body {body!r} does not exist")
         UsdPhysics.ArticulationRootAPI.Apply(prim)
-        prim.AddAppliedSchema("NewtonArticulationRootAPI")
+        prim.AddAppliedSchema("PhysxArticulationAPI")
         authored.append(prim_ref(body_path))
     stage.GetRootLayer().Save()
     return {"world_anchor_body": prim_ref(body_path), "authored_articulation_root": authored}
 
 
 def load_contact_config(path: Path | None, *, backend: str, asset_ids: Sequence[str]) -> dict[str, Any]:
-    """Explicit task-local MuJoCo-Warp contact overrides; absence preserves source values."""
+    """Explicit task-local PhysX contact overrides; absence preserves source values."""
     if path is None:
         return {}
     raw = Path(path).read_bytes()
     config = json.loads(raw)
     if not isinstance(config, dict) or set(config) != {"schema", "backend", "assets"}:
         raise ValueError("contact config requires schema, backend and assets only")
-    if config["schema"] != "datafarm.contact-config/1" or config["backend"] != backend or backend != "newton_mjwarp":
-        raise ValueError("contact config supports explicit newton_mjwarp only")
+    if config["schema"] != "datafarm.contact-config/1" or config["backend"] != backend or backend != "physx":
+        raise ValueError("contact config supports explicit physx only")
     entries = config["assets"]
     if not isinstance(entries, dict) or not entries or set(entries) - set(asset_ids):
         raise ValueError("contact config needs nonempty known asset IDs")
     for entry in entries.values():
-        if not isinstance(entry, dict) or set(entry) != {"solref", "source", "reason"}:
-            raise ValueError("contact entry requires solref, source and reason only")
+        if not isinstance(entry, dict) or set(entry) != {"contact_offset_m", "rest_offset_m", "source", "reason"}:
+            raise ValueError("contact entry requires contact_offset_m, rest_offset_m, source and reason only")
         for key in ("source", "reason"):
             if not isinstance(entry[key], str) or not entry[key].strip():
                 raise ValueError(f"contact {key} must be nonempty")
-        values = entry["solref"]
-        if (not isinstance(values, list) or len(values) != 2
-                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0
-                       for v in values)):
-            raise ValueError("solref must contain positive finite time constant (seconds) and damping ratio")
+        c_off, r_off = entry["contact_offset_m"], entry["rest_offset_m"]
+        if (isinstance(c_off, bool) or not isinstance(c_off, (int, float)) or not math.isfinite(c_off) or c_off <= 0
+                or isinstance(r_off, bool) or not isinstance(r_off, (int, float)) or not math.isfinite(r_off)
+                or r_off >= c_off):
+            raise ValueError("contact_offset_m must be positive finite and strictly greater than rest_offset_m")
     return {"config_sha256": hashlib.sha256(raw).hexdigest(), "config_bytes": raw, "assets": entries, "backend": backend}
 
 
 def apply_contact_config(wrapper: Path, entry: Mapping[str, Any], *, config_sha256: str) -> dict[str, Any]:
-    """Author only the local wrapper before cfg-owned asset import, never the fetched layers.
+    """Author PhysX collision contact offsets only on the local wrapper before asset import.
 
     This records USD authoring, NOT proof of effective solver values; runtime readback is separate.
     """
     _, Sdf, Usd, _, UsdPhysics, _ = _pxr()
-    from pxr import Vt
     stage = Usd.Stage.Open(str(wrapper))
     if stage is None:
         raise ValueError("cannot open contact wrapper")
@@ -649,16 +648,24 @@ def apply_contact_config(wrapper: Path, entry: Mapping[str, Any], *, config_sha2
         raise ValueError("contact wrapper needs editable collision prims")
     changes = []
     for prim in prims:
-        existing = prim.GetAttribute("mjc:solref")
-        if existing and existing.GetTypeName() != Sdf.ValueTypeNames.FloatArray:
-            raise ValueError("mjc:solref must use official FloatArray type")
-        before = existing.Get() if existing else None
-        changes.append({"prim": prim_ref(prim.GetPath()), "before": list(before) if before is not None else None,
-                        "after": list(entry["solref"])})
+        prim.AddAppliedSchema("PhysxCollisionAPI")
+        c_attr = prim.GetAttribute("physxCollision:contactOffset")
+        r_attr = prim.GetAttribute("physxCollision:restOffset")
+        before = {
+            "contact_offset_m": float(c_attr.Get()) if c_attr and c_attr.Get() is not None else None,
+            "rest_offset_m": float(r_attr.Get()) if r_attr and r_attr.Get() is not None else None,
+        }
+        after = {
+            "contact_offset_m": float(entry["contact_offset_m"]),
+            "rest_offset_m": float(entry["rest_offset_m"]),
+        }
+        changes.append({"prim": prim_ref(prim.GetPath()), "before": before, "after": after})
     for prim in prims:
-        if not prim.CreateAttribute("mjc:solref", Sdf.ValueTypeNames.FloatArray).Set(Vt.FloatArray(entry["solref"])):
-            raise ValueError("could not author contact solref")
+        if not prim.CreateAttribute("physxCollision:contactOffset", Sdf.ValueTypeNames.Float).Set(float(entry["contact_offset_m"])):
+            raise ValueError("could not author physxCollision:contactOffset")
+        if not prim.CreateAttribute("physxCollision:restOffset", Sdf.ValueTypeNames.Float).Set(float(entry["rest_offset_m"])):
+            raise ValueError("could not author physxCollision:restOffset")
     stage.GetRootLayer().Save()
-    return {"schema": "datafarm.contact-authoring/1", "backend": "newton_mjwarp",
+    return {"schema": "datafarm.contact-authoring/1", "backend": "physx",
             "config_sha256": config_sha256, "source": entry["source"], "reason": entry["reason"],
             "changes": changes, "effective_solver_verified": False}

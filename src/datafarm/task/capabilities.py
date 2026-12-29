@@ -103,7 +103,7 @@ def _observations(graph: Mapping[str, Any], record: Mapping[str, Any], *,
     observations += [
         {"id": "state.contacts", "availability": "available", "unit": "m", "frame_id": "world"},
         {"id": "state.contacts.force", "availability": "unavailable", "unit": "N", "frame_id": "world",
-         "reason": "Newton contact query returns signed distance and bodies only; forces and normals are unavailable."},
+         "reason": "PhysX contact query returns signed separation distance and bodies only; forces and normals are unavailable."},
     ]
     for node in graph["nodes"]:
         if node["semantic_tag"] == "robot":
@@ -149,7 +149,7 @@ def _api(graph: Mapping[str, Any], motion: Mapping[str, Any], gripper: tuple[str
                          "robot joint q/dq, TCP pose and gripper width when declared, and contact rows. "
                          "Does not advance physics.",
         "robot.move_tcp": (
-            "Bounded Newton differential-IK tracking of the " + tcp_frame + " TCP, not collision-checked. "
+            "Bounded Isaac Lab PhysX differential-IK tracking of the " + tcp_frame + " TCP, not collision-checked. "
             "request = {schema_version: 'tcp-motion-request/1', target_pose: {frame_id: 'world' | a scene node id | '"
             + tcp_frame + "', position_m, quaternion_xyzw}, mode: 'pose' | 'position', max_control_steps <= "
             + str(motion["max_control_steps"]) + ", settle_steps >= 5, linear_speed_m_s <= "

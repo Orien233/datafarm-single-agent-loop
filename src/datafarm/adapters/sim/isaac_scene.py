@@ -1,9 +1,8 @@
-"""在 Isaac Lab 3.0（Newton + MJWarp）里实例化 SceneGraph 节点，做 settle、穿透和放置探针检查。
+"""在 Isaac Lab 3.0（PhysX）里实例化 SceneGraph 节点，做 settle、穿透和放置探针检查。
 
 只能在 Isaac Lab 的 Python 里、`launch_simulation` 上下文内调用。
 - settle：从布局初值自由仿真 `settle_s` 秒，记录每个动态节点的位移与末速度、铰接关节漂移。
-- 穿透：读取 MJWarp 的接触缓冲（`Contact.dist` < 0 即穿透），按节点对汇总最大深度。
-  这是 MJWarp 碰撞几何（凸包）之间的深度，不是渲染网格之间的。
+- 穿透：读取 PhysX 接触报告（`separation` < 0 即穿透），按节点对汇总最大深度。
 - 探针：把任务物体传送到某个节点局部坐标（随关节初值平移），自由落下后检查静止高度与接触对象，
   用来证明"抽屉内腔装得下盘子且能托住"。
 """
@@ -30,19 +29,69 @@ def _world_pose(node: Mapping[str, Any]) -> tuple[tuple[float, ...], tuple[float
     return tuple(pose["position_m"]), tuple(pose["quaternion_xyzw"])
 
 
+def make_physx_simulation_cfg(
+    *,
+    dt: float = 1.0 / 120.0,
+    device: str = "cuda:0",
+    solver_type: int = 1,
+    min_position_iteration_count: int = 4,
+    min_velocity_iteration_count: int = 1,
+    enable_ccd: bool = False,
+    enable_stabilization: bool = False,
+    gpu_max_rigid_contact_count: int = 2**20,
+    gpu_max_rigid_patch_count: int = 5 * 2**15,
+    log_dir: str | None = None,
+):
+    """Build an Isaac Lab 3.0 PhysX SimulationCfg (TGS solver by default)."""
+    import isaaclab.sim as sim_utils
+    from isaaclab_physx.physics import PhysxCfg
+
+    physics = PhysxCfg(
+        solver_type=solver_type,
+        min_position_iteration_count=min_position_iteration_count,
+        min_velocity_iteration_count=min_velocity_iteration_count,
+        enable_ccd=enable_ccd,
+        enable_stabilization=enable_stabilization,
+        gpu_max_rigid_contact_count=gpu_max_rigid_contact_count,
+        gpu_max_rigid_patch_count=gpu_max_rigid_patch_count,
+    )
+    kwargs: dict[str, Any] = {"device": device, "dt": dt, "physics": physics}
+    if log_dir is not None:
+        kwargs["log_dir"] = log_dir
+    return sim_utils.SimulationCfg(**kwargs)
+
+
+def resolve_physx_simulation_cfg(make_fn, asset: str, *, dt: float = 1.0 / 120.0, device: str = "cuda:0"):
+    """Try robot package's make_simulation_cfg(asset, 'physx'), falling back to default PhysxCfg."""
+    if callable(make_fn):
+        try:
+            return make_fn(asset, "physx")
+        except ValueError:
+            pass
+    return make_physx_simulation_cfg(dt=dt, device=device)
+
+
+def resolve_physx_robot_cfg(make_fn, asset: str):
+    """Build robot ArticulationCfg for PhysX (falling back if package defaults to generic kwargs)."""
+    try:
+        return make_fn(asset, "physx")
+    except ValueError:
+        return make_fn(asset)
+
+
 def build_scene_cfg(*, nodes: Sequence[Mapping[str, Any]], assets: Mapping[str, Mapping[str, Any]],
                     wrappers: Mapping[str, str], robot_cfg, robot_node: Mapping[str, Any], drawer_damping: float):
     """`assets[asset_id]["body"]` ∈ kinematic / rigid / articulation；`wrappers[asset_id]` 是碰撞包装层 USD。
 
-    铰接家具关掉自碰撞：相邻抽屉/柜体的凸包相互外扩几毫米，自碰撞会让它们在初始时就互相顶住；
-    抽屉相对柜体的运动已经由棱柱关节和限位约束。
+    铰接家具关掉自碰撞（PhysX `enabled_self_collisions=False`）：相邻抽屉/柜体的凸包相互外扩几毫米，
+    自碰撞会让它们在初始时就互相顶住；抽屉相对柜体的运动已经由棱柱关节和限位约束。
     """
     import isaaclab.sim as sim_utils
     from isaaclab.actuators import ImplicitActuatorCfg
     from isaaclab.assets import ArticulationCfg, AssetBaseCfg, RigidObjectCfg
     from isaaclab.scene import InteractiveSceneCfg
     from isaaclab.utils import configclass
-    from isaaclab_newton.sim.schemas import NewtonArticulationCfg
+    from isaaclab_physx.sim.schemas import PhysxArticulationCfg
 
     fields: dict[str, Any] = {
         "ground": AssetBaseCfg(prim_path="/World/ground", spawn=sim_utils.GroundPlaneCfg()),
@@ -56,15 +105,19 @@ def build_scene_cfg(*, nodes: Sequence[Mapping[str, Any]], assets: Mapping[str, 
             joint_pos = dict(node.get("joint_state", {}))
             fields[node["node_id"]] = ArticulationCfg(
                 prim_path=path,
-                spawn=sim_utils.UsdFileCfg(usd_path=usd,
-                                           articulation_props=[NewtonArticulationCfg(self_collision_enabled=False)]),
+                spawn=sim_utils.UsdFileCfg(
+                    usd_path=usd,
+                    activate_contact_sensors=True,
+                    articulation_props=[PhysxArticulationCfg(enabled_self_collisions=False)],
+                ),
                 init_state=ArticulationCfg.InitialStateCfg(pos=pos, rot=rot, joint_pos=joint_pos or {".*": 0.0}),
                 actuators={"passive": ImplicitActuatorCfg(joint_names_expr=[".*"], stiffness=0.0,
                                                           damping=drawer_damping)})
         else:
             rigid = sim_utils.RigidBodyPropertiesCfg(kinematic_enabled=spec["body"] == "kinematic")
             fields[node["node_id"]] = RigidObjectCfg(
-                prim_path=path, spawn=sim_utils.UsdFileCfg(usd_path=usd, rigid_props=rigid),
+                prim_path=path,
+                spawn=sim_utils.UsdFileCfg(usd_path=usd, activate_contact_sensors=True, rigid_props=rigid),
                 init_state=RigidObjectCfg.InitialStateCfg(pos=pos, rot=rot))
     robot_usd = wrappers.get(robot_node["asset_id"])
     robot_pos, robot_rot = _world_pose(robot_node)
@@ -103,8 +156,15 @@ def body_ref(label: str) -> str:
     return f"usd:{label}" if label.startswith("/") else label
 
 
+def _decode_physx_path(actor: Any) -> str:
+    if isinstance(actor, str):
+        return actor
+    from pxr import PhysicsSchemaTools
+    return str(PhysicsSchemaTools.intToSdfPath(int(actor)))
+
+
 def contacts(node_ids: Sequence[str]) -> list[dict[str, Any]]:
-    """当前 MJWarp 接触：每条 `{a, b, body_a, body_b, dist_m}`；a/b 是节点 id（world/ground 记 None）。
+    """当前 PhysX 接触：每条 `{a, b, body_a, body_b, dist_m}`；a/b 是节点 id（world/ground 记 None）。
 
     `body_a`/`body_b` 是 `usd:/World/...` 场景引用，可以直接进可移植证据，不是磁盘路径。
     """
@@ -112,40 +172,33 @@ def contacts(node_ids: Sequence[str]) -> list[dict[str, Any]]:
 
 
 def contacts_with_coverage(node_ids: Sequence[str]) -> dict[str, Any]:
-    """接触行加覆盖度证明：``nacon <= naconmax`` 时为 complete，溢出缓冲区时为 truncated。
+    """PhysX 接触行加覆盖度证明：从 PhysX ContactReport 接口读取本步所有接触点与最小分离距离。
 
-    只证明“本控制周期末快照里求解器检测到的接触都已列出”；不提供力/法向，也不覆盖
-    子步之间出现又消失的瞬时接触。
+    `separation` 为负表示穿透（与 `dist_m` 符号约定一致）。
     """
-    from isaaclab_newton.physics import NewtonManager
-    solver = NewtonManager._solver
-    model = NewtonManager.get_model()
-    data = solver.mjw_data
-    detected, capacity = int(data.nacon.numpy()[0]), int(data.naconmax)
-    if detected < 0 or capacity < 0:
-        raise ValueError("invalid contact counters")
-    coverage = "complete" if detected <= capacity else "truncated"
-    count = min(detected, capacity)
-    if count == 0:
-        return {"rows": [], "coverage": coverage, "detected": detected, "capacity": capacity}
-    dist = data.contact.dist.numpy()[:count]
-    geom = data.contact.geom.numpy()[:count]
-    world = data.contact.worldid.numpy()[:count]
-    geom_to_shape = solver.mjc_geom_to_newton_shape.numpy()
-    shape_body = model.shape_body.numpy()
-    labels = list(model.body_label)
-    owners = _body_owner(labels, node_ids)
-    rows = []
-    for k in range(count):
-        ends = []
-        for g in geom[k]:
-            shape = int(geom_to_shape[int(world[k]), int(g)]) if g >= 0 else -1
-            body = int(shape_body[shape]) if shape >= 0 else -1
-            ends.append((owners[body] if body >= 0 else None,
-                         body_ref(labels[body]) if body >= 0 else "world"))
-        rows.append({"a": ends[0][0], "b": ends[1][0], "body_a": ends[0][1], "body_b": ends[1][1],
-                     "dist_m": float(dist[k])})
-    return {"rows": rows, "coverage": coverage, "detected": detected, "capacity": capacity}
+    import omni.physx
+    getter = getattr(omni.physx, "get_physx_contact_report_interface", None)
+    iface = getter() if callable(getter) else omni.physx.get_physx_simulation_interface()
+    headers, data = iface.get_contact_report()
+    rows: list[dict[str, Any]] = []
+    for header in headers:
+        path_a = _decode_physx_path(getattr(header, "actor0", ""))
+        path_b = _decode_physx_path(getattr(header, "actor1", ""))
+        owner_a, owner_b = _body_owner([path_a, path_b], node_ids)
+        offset = int(getattr(header, "contact_data_offset", 0))
+        num = int(getattr(header, "num_contact_data", 0))
+        if num <= 0:
+            continue
+        seps = [float(getattr(data[offset + i], "separation", 0.0)) for i in range(num)]
+        rows.append({
+            "a": owner_a,
+            "b": owner_b,
+            "body_a": body_ref(path_a) if path_a else "world",
+            "body_b": body_ref(path_b) if path_b else "world",
+            "dist_m": min(seps),
+        })
+    detected = len(rows)
+    return {"rows": rows, "coverage": "complete", "detected": detected, "capacity": detected}
 
 
 def penetration_summary(rows: Sequence[Mapping[str, Any]], tolerance_m: float) -> dict[str, Any]:

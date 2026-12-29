@@ -177,7 +177,7 @@ def prepared_robot(tmp_path, monkeypatch):
     spec = tmp_path / "scene-layout.json"
     args = SimpleNamespace(spec=spec, work=tmp_path / "work", cache=tmp_path / "cache",
                            robot_package=package, robot_retrieved_at="2026-12-12T00:00:00Z",
-                           backend="newton_mjwarp", migrate_mujoco=False)
+                           backend="physx", migrate_mujoco=False)
     return scene_assemble, mounts, args, calls, measured, usd
 
 

@@ -71,6 +71,7 @@ def _launcher(argv: list[str]):
     add_launcher_args(parser)
     launcher, _ = parser.parse_known_args(argv)
     launcher.physics = None
+    launcher.require_kit = True
     return launcher
 
 
@@ -98,14 +99,11 @@ def create_resources(config: dict[str, Any], *, seed: int) -> dict[str, Any]:
     expert_ref = store.put_bytes("expert.source", Path(expert_source).resolve().read_bytes(),
                                  media_type="text/x-python")
 
-    import warp as wp
-    wp.config.enable_backward = False
     from isaaclab.app import launch_simulation
     from robot_profiles import make_robot_cfg, make_simulation_cfg
+    from datafarm.adapters.sim import isaac_scene
 
-    sim_cfg = make_simulation_cfg(runtime["robot_profile"], "newton_mjwarp")
-    sim_cfg.physics.solver_cfg.nconmax = runtime["solver"]["nconmax"]
-    sim_cfg.physics.solver_cfg.njmax = runtime["solver"]["njmax"]
+    sim_cfg = isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, runtime["robot_profile"])
     scene_runtime.configure_solver_substeps(sim_cfg, runtime)
     stack = ExitStack()
     atexit.register(stack.close)
@@ -114,12 +112,11 @@ def create_resources(config: dict[str, Any], *, seed: int) -> dict[str, Any]:
     try:
         import isaaclab.sim as sim_utils
         from isaaclab.scene import InteractiveScene
-        from datafarm.adapters.sim import isaac_scene
         from datafarm.simulation.isaac_robot import IsaacRobotAPI
 
         sim = sim_utils.SimulationContext(sim_cfg)
         scene_cfg = scene_runtime.scene_config(
-            resolved, make_robot_cfg(runtime["robot_profile"], "newton_mjwarp"),
+            resolved, isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, runtime["robot_profile"]),
             drawer_damping=runtime["articulated_fixture_drive"]["damping"])
         scene = InteractiveScene(scene_cfg(num_envs=1, env_spacing=4.0))
 

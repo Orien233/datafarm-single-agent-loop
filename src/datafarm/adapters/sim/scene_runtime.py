@@ -138,9 +138,17 @@ def _solver_substeps(runtime_profile):
 
 
 def configure_solver_substeps(sim_cfg, runtime_profile):
-    """Apply a qualified scene's solver substeps before constructing its simulation."""
+    """Apply a qualified scene's solver settings (PhysX iterations/substeps) before constructing its simulation."""
+    solver = runtime_profile.get("solver", {})
+    if isinstance(solver, dict) and hasattr(sim_cfg, "physics"):
+        if "solver_type" in solver and hasattr(sim_cfg.physics, "solver_type"):
+            sim_cfg.physics.solver_type = int(solver["solver_type"])
+        if "min_position_iteration_count" in solver and hasattr(sim_cfg.physics, "min_position_iteration_count"):
+            sim_cfg.physics.min_position_iteration_count = int(solver["min_position_iteration_count"])
+        if "min_velocity_iteration_count" in solver and hasattr(sim_cfg.physics, "min_velocity_iteration_count"):
+            sim_cfg.physics.min_velocity_iteration_count = int(solver["min_velocity_iteration_count"])
     count = _solver_substeps(runtime_profile)
-    if count is not None:
+    if count is not None and hasattr(sim_cfg.physics, "num_substeps"):
         sim_cfg.physics.num_substeps = count
 
 
@@ -150,8 +158,13 @@ def verify_solver_substeps(simulation, runtime_profile):
         return
     manager = getattr(simulation, "physics_manager", None)
     actual = getattr(manager, "_num_substeps", None)
+    if actual is None:
+        # PhysX controls stepping via dt / position iterations rather than Newton's _num_substeps.
+        cfg_phys = getattr(getattr(simulation, "cfg", None), "physics", None)
+        if cfg_phys is not None and hasattr(cfg_phys, "solver_type"):
+            return
     if actual != count:
-        raise ValueError(f"active Newton solver substeps differ from runtime profile: expected {count}, got {actual}")
+        raise ValueError(f"active solver substeps differ from runtime profile: expected {count}, got {actual}")
 
 
 def scene_config(resolved, robot_cfg, *, drawer_damping):

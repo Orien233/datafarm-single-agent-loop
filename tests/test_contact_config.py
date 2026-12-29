@@ -7,8 +7,9 @@ from datafarm.adapters.sim.usd_assets import load_contact_config, apply_contact_
 
 def config(tmp_path, entry=None):
     p = tmp_path / "contact.json"
-    p.write_text(json.dumps({"schema": "datafarm.contact-config/1", "backend": "newton_mjwarp",
-                            "assets": {"block": entry or {"solref": [.005, 1.0], "source": "experiment59/61",
+    p.write_text(json.dumps({"schema": "datafarm.contact-config/1", "backend": "physx",
+                            "assets": {"block": entry or {"contact_offset_m": .004, "rest_offset_m": 0.0,
+                                                           "source": "physx-contact-calibration",
                                                            "reason": "single-variable diagnostic"}}}))
     return p
 
@@ -19,27 +20,29 @@ def test_absence_preserves_legacy():
 
 def test_config_bound_to_exact_bytes(tmp_path):
     p = config(tmp_path)
-    result = load_contact_config(p, backend="newton_mjwarp", asset_ids=["block"])
+    result = load_contact_config(p, backend="physx", asset_ids=["block"])
     assert result["config_sha256"] == hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-@pytest.mark.parametrize("values", [[0, 1], [-.005, 1], [True, 1], [float("nan"), 1], [.005], [.005, 0]])
-def test_invalid_solref_rejected(tmp_path, values):
-    p = config(tmp_path, {"solref": values, "source": "test", "reason": "test"})
-    with pytest.raises(ValueError, match="positive finite"):
-        load_contact_config(p, backend="newton_mjwarp", asset_ids=["block"])
+@pytest.mark.parametrize("c_off,r_off", [(0, -0.001), (-.005, -.01), (True, 0.0), (float("nan"), 0.0),
+                                         (.002, .002), (.002, .005)])
+def test_invalid_offsets_rejected(tmp_path, c_off, r_off):
+    p = config(tmp_path, {"contact_offset_m": c_off, "rest_offset_m": r_off, "source": "test", "reason": "test"})
+    with pytest.raises(ValueError, match="contact_offset_m"):
+        load_contact_config(p, backend="physx", asset_ids=["block"])
 
 
-@pytest.mark.parametrize("backend,ids", [("mujoco_native", ["block"]), ("newton_mjwarp", ["other"])])
+@pytest.mark.parametrize("backend,ids", [("mujoco_native", ["block"]), ("newton_mjwarp", ["block"]),
+                                         ("physx", ["other"])])
 def test_wrong_backend_or_asset_rejected(tmp_path, backend, ids):
     with pytest.raises(ValueError):
         load_contact_config(config(tmp_path), backend=backend, asset_ids=ids)
 
 
 def test_unknown_entry_field_rejected(tmp_path):
-    p = config(tmp_path, {"solref": [.005, 1], "source": "test", "reason": "test", "friction": 1})
+    p = config(tmp_path, {"contact_offset_m": .004, "rest_offset_m": 0.0, "source": "test", "reason": "test", "friction": 1})
     with pytest.raises(ValueError, match="requires"):
-        load_contact_config(p, backend="newton_mjwarp", asset_ids=["block"])
+        load_contact_config(p, backend="physx", asset_ids=["block"])
 
 
 def test_local_layer_only_and_readback(tmp_path):
@@ -60,13 +63,14 @@ def test_local_layer_only_and_readback(tmp_path):
     stage.SetDefaultPrim(stage.GetPrimAtPath("/Root"))
     stage.GetRootLayer().Save()
     p = config(tmp_path)
-    cfg = load_contact_config(p, backend="newton_mjwarp", asset_ids=["block"])
+    cfg = load_contact_config(p, backend="physx", asset_ids=["block"])
     report = apply_contact_config(wrapper, cfg["assets"]["block"], config_sha256=cfg["config_sha256"])
     assert source.read_bytes() == original
     actual = Usd.Stage.Open(str(wrapper))
-    assert list(actual.GetPrimAtPath("/Root/Collider").GetAttribute("mjc:solref").Get()) == pytest.approx([.005, 1])
+    assert actual.GetPrimAtPath("/Root/Collider").GetAttribute("physxCollision:contactOffset").Get() == pytest.approx(.004)
+    assert actual.GetPrimAtPath("/Root/Collider").GetAttribute("physxCollision:restOffset").Get() == pytest.approx(0.0)
     assert actual.GetPrimAtPath("/Root/Collider").GetAttribute("size").Get() == pytest.approx(.047)
-    assert report["changes"][0]["before"] is None
+    assert report["changes"][0]["before"] == {"contact_offset_m": None, "rest_offset_m": None}
     assert report["effective_solver_verified"] is False
     assert report["config_sha256"] == cfg["config_sha256"]
 
@@ -119,7 +123,7 @@ def test_prepare_stores_modified_wrapper_and_config_provenance(tmp_path, monkeyp
     monkeypatch.setattr(asset_records, "robot_record", lambda **kw: {})
     work = tmp_path / "work"
     args = SimpleNamespace(spec=layout, cache=tmp_path / "cache", work=work, robot_package=package,
-                           contact_config=config(tmp_path), backend="newton_mjwarp", migrate_mujoco=False,
+                           contact_config=config(tmp_path), backend="physx", migrate_mujoco=False,
                            robot_retrieved_at="2026-12-13T00:00:00Z")
     assert tool.prepare(args) == 0
     prepared = json.loads((work / "prepared.json").read_text())
@@ -176,7 +180,7 @@ def test_check_rejects_bad_provenance_before_isaac_import(tmp_path, monkeypatch,
     (tmp_path / "prepared.json").write_text("{}")
     layer = tmp_path / "layer.usda"
     layer.write_bytes(b"before")
-    prepared = {"preparation_backend": "newton_mjwarp", "contact_config": {"sha256": "a"*64},
+    prepared = {"preparation_backend": "physx", "contact_config": {"sha256": "a"*64},
                 "assets": {"block": {"wrapper": str(layer), "source_root": str(tmp_path)}},
                 "bundle_files": [{"asset_id": "block", "role": "wrapper", "sha256": hashlib.sha256(b"before").hexdigest()}]}
     plan = {"prepared_sha256": sha256_file(tmp_path / "prepared.json"), "spec_sha256": sha256_file(layout)}
@@ -190,7 +194,7 @@ def test_check_rejects_bad_provenance_before_isaac_import(tmp_path, monkeypatch,
             prepared["bundle_files"][0].update(role="simready", member="layer.usda")
     (tmp_path / "plan.json").write_text(json.dumps(plan))
     monkeypatch.setattr(tool, "_records", lambda work: (None, prepared, {}))
-    args = SimpleNamespace(spec=layout, work=tmp_path, backend="mujoco_native" if failure == "backend" else "newton_mjwarp")
+    args = SimpleNamespace(spec=layout, work=tmp_path, backend="mujoco_native" if failure == "backend" else "physx")
     # No isaaclab is available here: guards must reject BEFORE any import/launch.
     with pytest.raises((SystemExit, ValueError), match="preparation changed|backend mismatch|bytes changed"):
         tool.check(args)

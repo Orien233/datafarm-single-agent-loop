@@ -47,6 +47,13 @@ fresh, zero-history, read-only isolated subagent with verified disjoint `session
 - `datafarm gate eval-holdout` — host-private evaluation on `.host/holdout-seeds.json` returning only a seed-leak-checked summary
 - `datafarm gate independent-review` — isolated `task-verifier` subagent writing `.runtime/reviews/<id>/completion.json`
 
+### Simulation Backends
+
+- **Isaac Lab 3.0 (PhysX)**: primary Isaac simulation backend (`isaaclab_physx` / `PhysxCfg`,
+  PhysX contact reports, `isaaclab.controllers.differential_ik` DLS IK, `PhysxCollisionAPI`
+  contact offsets, and Isaac RTX rendering).
+- **MuJoCo Native (`mujoco_native`)**: portable CPU/EGL simulation & rendering backend.
+
 ### Deterministic Stage CLIs
 
 All simulation-native stages remain directly accessible via `datafarm stage <name> [args...]`:

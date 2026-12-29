@@ -131,8 +131,6 @@ def render(args) -> int:
     steps_by_view = {v['view_id']: render_spec.frame_steps([s['control_step'] for s in trace], v['fps'])
                      for v in spec_doc['views']}
 
-    import warp as wp
-    wp.config.enable_backward = False
     from isaaclab.app import add_launcher_args, launch_simulation
     parser = argparse.ArgumentParser()
     add_launcher_args(parser)
@@ -142,6 +140,8 @@ def render(args) -> int:
     newton = spec_doc["engine"] == render_spec.NEWTON_ENGINE
     launch_cfg = None
     if newton:
+        import warp as wp
+        wp.config.enable_backward = False
         from robot_profiles import make_simulation_cfg
 
         launch_cfg = make_simulation_cfg(profile, 'newton_mjwarp')
@@ -159,10 +159,13 @@ def render(args) -> int:
         from robot_profiles import make_robot_cfg, make_simulation_cfg
         from datafarm.adapters.render.isaac.playback import Playback
         from datafarm.adapters.render.isaac.video import Encoder
+        from datafarm.adapters.sim import isaac_scene
 
-        sim_cfg = launch_cfg if newton else make_simulation_cfg(profile, 'newton_mjwarp')
+        sim_cfg = launch_cfg if newton else isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, profile)
         sim = sim_utils.SimulationContext(sim_cfg)
-        cfg_cls = scene_runtime.scene_config(resolved, make_robot_cfg(profile, 'newton_mjwarp'),
+        robot_cfg = (make_robot_cfg(profile, 'newton_mjwarp') if newton
+                     else isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, profile))
+        cfg_cls = scene_runtime.scene_config(resolved, robot_cfg,
                                              drawer_damping=drawer_damping)
         scene = InteractiveScene(cfg_cls(num_envs=1, env_spacing=4.0))
         player = Playback(sim, scene, scene_graph=graph, spec=spec_doc, descriptor=descriptor)

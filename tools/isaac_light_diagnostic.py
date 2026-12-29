@@ -204,11 +204,9 @@ def worker(config, ready, binding):
         if source_pin(config) != config["source_pin"]:
             raise ValueError("diagnostic source changed after parent validation")
         spec, graph, runtime = pair[config["arm"]], resolved["graph"], resolved["runtime_profile"]
-        import warp as wp
-        wp.config.enable_backward = False
         from isaaclab.app import add_launcher_args, launch_simulation
         from datafarm.entry.scene_files import robot_descriptor
-        from datafarm.adapters.sim import scene_runtime
+        from datafarm.adapters.sim import isaac_scene, scene_runtime
         from datafarm.adapters.render.isaac.online_capture import IsaacOnlineCapture, create_cameras
         from datafarm.adapters.render.isaac.playback import Playback
         from datafarm.render.terminal_capture import flush_encoder
@@ -216,10 +214,7 @@ def worker(config, ready, binding):
         descriptor, _ = robot_descriptor(package, runtime["robot_profile"])
         sys.path.insert(0, str(package))
         from robot_profiles import make_robot_cfg, make_simulation_cfg
-        cfg = make_simulation_cfg(runtime["robot_profile"], "newton_mjwarp")
-        cfg.physics.load_visual_shapes = True
-        cfg.physics.solver_cfg.nconmax = runtime["solver"]["nconmax"]
-        cfg.physics.solver_cfg.njmax = runtime["solver"]["njmax"]
+        cfg = isaac_scene.resolve_physx_simulation_cfg(make_simulation_cfg, runtime["robot_profile"])
         scene_runtime.configure_solver_substeps(cfg, runtime)
         launcher = qualification.parse_launcher_args(add_launcher_args, ["--headless"])
         launcher.physics = None
@@ -230,7 +225,8 @@ def worker(config, ready, binding):
             import omni.usd
             import carb
             sim = sim_utils.SimulationContext(cfg)
-            cls = scene_runtime.scene_config(resolved, make_robot_cfg(runtime["robot_profile"], "newton_mjwarp"),
+            cls = scene_runtime.scene_config(
+                resolved, isaac_scene.resolve_physx_robot_cfg(make_robot_cfg, runtime["robot_profile"]),
                 drawer_damping=runtime["articulated_fixture_drive"]["damping"])
             scene_cfg = cls(num_envs=1, env_spacing=4.)
             for node in graph["nodes"]:
