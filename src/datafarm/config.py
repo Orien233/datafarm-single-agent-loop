@@ -17,25 +17,17 @@ def source_root() -> Path:
 def defaults(workspace: Path) -> dict[str, str]:
     w = str(workspace.resolve())
     return {
-        "WORKSPACE": w, "TRAINER": w + "/vendor/trainer",
-        "GPU_SCHEDULER": w + "/external/gpu-scheduler", "DATASETS": w + "/data/lerobot",
-        "MODELS": w + "/external/models", "OPENPI_CACHE": w + "/external/openpi-cache",
-        "ROBOTWIN": w + "/external/robotwin", "EXTERNAL": w + "/external",
-        "TRAINING_RUN": w + "/runs/training",
+        "WORKSPACE": w,
+        "GPU_SCHEDULER": w + "/external/gpu-scheduler",
+        "DATASETS": w + "/data/datasets",
+        "MODELS": w + "/external/models",
+        "EXTERNAL": w + "/external",
         "ISAAC_PYTHON": w + "/environments/isaac/bin/python",
         "ISAAC_KIT": w + "/environments/isaac/lib/python3.11/site-packages/isaacsim/kit",
-        "ANALYSIS_PYTHON": sys.executable, "ANALYSIS_ENV": sys.prefix,
-        "TRAINING_PYTHON": w + "/environments/training/bin/python",
-        "H3_PYTHON": w + "/environments/h3/bin/python", 
-        # H3 control hybrid（src/datafarm/adapters/render/h3）：模型根目录、打过补丁的 VideoX-Fun checkout、turbo LoRA、
-        # EVAL-v1 DINOv2 与 OOD SAM2.1 权重、可选的 HED annotator 源码；harness 本身绝不为其设默认值
-        "H3_MODELS": w + "/external/h3-models", "H3_VIDEOX_FUN": w + "/external/videox-fun",
-        "H3_TURBO_LORA": w + "/external/h3-models/Minimax-h3-Turbo/minimax_h3_ref2v_turbo_4step_v0.1_bf16.safetensors",
-        "H3_EVAL_DINO": w + "/external/models/dinov2-base", "H3_SAM2": w + "/external/models/sam2.1-hiera-large",
-        "H3_HED_ANNOTATOR_REPO": w + "/external/controlnet-annotator",
-        "USDCRAFT": w + "/external/usdcraft",
-        "ARK_CREDENTIALS": w + "/secrets/ark.env", "AGENT_CREDENTIALS": w + "/secrets/agent.env",
-        "ISAAC_ENV": w + "/environments/isaac", "ROBOTWIN_PYTHON": w + "/environments/robotwin/bin/python",
+        "ISAAC_ENV": w + "/environments/isaac",
+        "ANALYSIS_PYTHON": sys.executable,
+        "ANALYSIS_ENV": sys.prefix,
+        "AGENT_CREDENTIALS": w + "/secrets/agent.env",
         "EPISODES": w + "/data/episodes",
     }
 

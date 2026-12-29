@@ -18,15 +18,10 @@ from datafarm.task.request_profile import validate_task_payload, validate_reques
 
 def validate_config(config, *, seed):
     """Reject incomplete deployment configuration before accessing simulator resources."""
-    dev_only = config.get('dev_only', False) if isinstance(config, dict) else False
-    if type(dev_only) is not bool:
-        raise ValueError('explicit boolean development mode required')
+    if isinstance(config, dict) and config.get('dev_only'):
+        raise ValueError('dev_only bypass is removed; frozen task_contract_ref is required')
     required = {'work', 'layout', 'native_config', 'scene_check_by_seed', 'task_ref',
-                'expert_snapshot', 'expert_budget', 'family'}
-    if not dev_only:
-        required.add('task_contract_ref')
-    elif config.get('task_contract_ref') is not None or config.get('judge_freeze') is not None:
-        raise ValueError('DEV_ONLY cannot claim a frozen task contract')
+                'task_contract_ref', 'expert_snapshot', 'expert_budget', 'family'}
     if not isinstance(config, dict) or required - set(config):
         raise ValueError('native deployment configuration missing required fields')
     if type(seed) is not int or seed < 0:
@@ -42,9 +37,9 @@ def validate_config(config, *, seed):
     if not isinstance(checks[str(seed)], str) or not Path(checks[str(seed)]).is_file():
         raise ValueError('native checked scene path unavailable')
     from datafarm.kernel.schema import validate_ref
-    for name in ('task_ref',) if dev_only else ('task_ref', 'task_contract_ref'):
+    for name in ('task_ref', 'task_contract_ref'):
         validate_ref(config[name], name)
-    if config['task_ref']['kind'] != 'task-ir' or (not dev_only and config['task_contract_ref']['kind'] != 'judge-episode-contract'):
+    if config['task_ref']['kind'] != 'task-ir' or config['task_contract_ref']['kind'] != 'judge-episode-contract':
         raise ValueError('native typed task and Judge contract required')
     from datafarm.kernel.identifiers import logical_id
     logical_id(config['family'], label='family')
@@ -128,14 +123,11 @@ def factory(config, *, seed):
 def record_native_episode(*, store, task_ref, scene_ref, runtime_ref, expert_ref, task_contract_ref,
                           native_host, control_profile, initial_joint_positions, settle_steps, max_bytes,
                           attempt_id, expert=None, expert_executor=None, primitive_trace=None,
-                          execution_runtime=None, cancelled=None, online_capture=None, dev_only=False):
+                          execution_runtime=None, cancelled=None, online_capture=None):
     if expert is not None or not callable(expert_executor):
         raise ValueError('native production requires the isolated expert executor')
-    if type(dev_only) is not bool:
-        raise ValueError('explicit boolean development mode required')
-    if dev_only and (task_contract_ref is not None or execution_runtime is None
-                     or execution_runtime.get('mode') not in ('proot', 'process')):
-        raise ValueError('DEV_ONLY requires real execution metadata and no frozen contract claim')
+    if task_contract_ref is None:
+        raise ValueError('frozen task_contract_ref is required; dev_only bypass is removed')
     host = native_host
     graph = store.load(ArtifactRef.from_dict(scene_ref))
     from datafarm.ir import scene_graph
@@ -168,12 +160,7 @@ def record_native_episode(*, store, task_ref, scene_ref, runtime_ref, expert_ref
         raise ValueError('native production scene admission failed')
     if {row['asset_id']: row['record'] for row in graph['assets']} != host.record_refs:
         raise ValueError('native host AssetRecord bindings differ')
-    if dev_only:
-        # Same typed public task/request/scene binding, without pretending a Judge exists.
-        from datafarm.judge.contract_binding import source_binding
-        source_binding(store, task_ref, scene_ref)
-    else:
-        verify_contract(store, task_contract_ref, task_ref=task_ref, scene_ref=scene_ref)
+    verify_contract(store, task_contract_ref, task_ref=task_ref, scene_ref=scene_ref)
     task = store.load(ArtifactRef.from_dict(task_ref))
     payload = validate_task_payload(task['payload'])
     if task['schema'] != 'datafarm.task-ir' or task['artifact_id'] != payload['task_revision']:
@@ -213,8 +200,6 @@ def record_native_episode(*, store, task_ref, scene_ref, runtime_ref, expert_ref
              'datafarm.simulation.tcp_control', 'datafarm.simulation.robot_binding',
              'datafarm.entry.mujoco_scene_check', 'datafarm.entry.mujoco_migration',
              'datafarm.adapters.sim.mujoco_assets')})
-    if dev_only:
-        setup['development_only'] = True
     if execution_runtime is not None:
         if (execution_runtime.get('mode') not in ('proot', 'process') or execution_runtime.get('security_boundary') is not False
                 or execution_runtime.get('acknowledge_weak_isolation') is not True):
@@ -300,7 +285,6 @@ def record_native_episode(*, store, task_ref, scene_ref, runtime_ref, expert_ref
     return dict(episode_ref=ref.to_dict(), episode_id=setup['episode_id'], execution_status=status,
                 reason_code=reason, trace_complete=result['termination']['trace_complete'],
                 task_success=None, judgement='unverified', action_replay='unverified',
-                **({'development_only': True, 'collection_authorized': False} if dev_only else {}),
                 **({'online_capture': {'status': capture_result['status'],
                     'manifest_path': capture_result['manifest_path'],
                     'manifest_sha256': capture_result['manifest_sha256']}} if online_capture is not None else {}))

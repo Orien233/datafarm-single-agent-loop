@@ -131,7 +131,7 @@ def test_doctor_preserves_legacy_core_and_routes_new_profiles(monkeypatch):
     monkeypatch.setattr(env,'probe_environment',lambda root,profile,level: {'profile':profile,'level':level,'passed':True})
     assert doc.doctor(env.ROOT,'core',0)['level']==0
     assert doc.doctor(env.ROOT,'native-mujoco')['level']==1
-    with pytest.raises(ValueError,match='only for reproduction'): doc.doctor(env.ROOT,'seedance',0)
+    with pytest.raises(ValueError,match='unsupported profile'): doc.doctor(env.ROOT,'seedance',0)
 
 
 def symlink_or_skip(link, target, *, directory=False):

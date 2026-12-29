@@ -21,7 +21,7 @@ PROTECTED = ('AGENTS.md', 'prompts/instructions/authority-and-scope.md',
              # 永远不是优化候选。
              'src/datafarm/expert/holdout.py',
              'src/datafarm/adapters/sandbox/', 'src/datafarm/expert/audit.py',
-             'tools/issue_admission_certificate.py',
+             'src/datafarm/judge/', 'src/datafarm/task/contract.py',
              # 门控本身：已晋升的候选不得改写后续候选的评判方式。
              'src/datafarm/evolution/', 'tools/pipeline_evolve.py')
 # 评估器检查会以候选的 src/ 作为 PYTHONPATH 运行，因此该目录下新增的顶层模块

@@ -1,54 +1,34 @@
-"""在不调用 API 或 GPU 的情况下检查安装前提条件。"""
+"""Check installation prerequisites without API or GPU calls."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
-import shutil
 import sys
 
 from datafarm.config import expand, load_bindings, source_root
 
-PROFILES = ("core", "seedance", "training", "h3-control", "h3-ood", "usdcraft",
-            "native-mujoco", "isaac-lab", "isaac-rtx")
+PROFILES = ("core", "native-mujoco", "isaac-lab", "isaac-rtx")
 
 
 def doctor(root: Path, profile: str, level: int | None = None) -> dict:
+    if profile not in PROFILES:
+        raise ValueError(f"unsupported profile: {profile!r}; expected one of {PROFILES}")
     if profile in ("native-mujoco", "isaac-lab", "isaac-rtx") or level is not None:
         from datafarm.entry.reproduction_environment import probe_environment
-        if profile not in ("core", "native-mujoco", "isaac-lab", "isaac-rtx"):
-            raise ValueError("--level is supported only for reproduction profiles")
         return probe_environment(root, profile, 1 if level is None else level)
     bindings = load_bindings(root)
     checks = []
+
     def check(name, passed, detail):
         checks.append({"name": name, "passed": bool(passed), "detail": "ok" if passed else detail})
+
     check("python", sys.version_info >= (3, 11), "Python >= 3.11 required")
-    for name in ("configs", "tools", "vendor"):
+    for name in ("configs", "tools", "src"):
         check(name, (root / name).is_dir(), f"missing {name}/: run from a complete source checkout")
-    if profile not in ("core", "usdcraft"):
-        for name in ("ffmpeg", "ffprobe"):
-            check(name, shutil.which(name), "required media executable")
-        for name in ("numpy", "cv2", "requests", "h5py", "pyarrow", "PIL"):
-            check(name, importlib.util.find_spec(name) is not None, "install the workflow extra")
-    required = {
-        "core": [], "seedance": ["ARK_CREDENTIALS"],
-        "training": ["TRAINING_PYTHON", "TRAINER", "OPENPI_CACHE", "GPU_SCHEDULER"],
-        "h3-control": ["H3_PYTHON", "H3_MODELS", "H3_VIDEOX_FUN", "H3_TURBO_LORA", "H3_EVAL_DINO", "GPU_SCHEDULER"],
-        "h3-ood": ["H3_PYTHON", "H3_SAM2"], "usdcraft": ["USDCRAFT"],
-    }[profile]
-    for name in required:
-        path = Path(bindings[name])
-        check(name, path.exists(), str(path))
-        if name.endswith("CREDENTIALS") and path.exists():
-            check(name + "-permissions", path.stat().st_mode & 0o077 == 0, "file must be mode 0600")
-    if profile == "usdcraft":
-        for name in ("uv", "codex"):
-            check(name, shutil.which(name), "required on PATH; see docs/reference/usdcraft.md")
     manifest = root / "configs/external-assets.json"
     if manifest.is_file():
         from datafarm.kernel.binding import sha256_file
-        for entry in json.loads(manifest.read_text())["files"]:
+        for entry in json.loads(manifest.read_text(encoding="utf-8"))["files"]:
             if profile not in entry["profiles"]:
                 continue
             path = Path(expand(entry["path"], bindings))
@@ -64,7 +44,7 @@ def add_parsers(subparsers) -> None:
     doc.add_argument("--workspace", type=Path, default=None, help="default: this checkout")
     doc.add_argument("--profile", choices=PROFILES, default="core")
     doc.add_argument("--level", type=int, choices=(0, 1, 2), default=None,
-                     help="opt-in reproduction L0-L2 checks; core without level preserves legacy checks")
+                     help="opt-in reproduction L0-L2 checks; core without level preserves core checks")
 
 
 def handle(args) -> int:

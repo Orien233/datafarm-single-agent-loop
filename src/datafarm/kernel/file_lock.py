@@ -1,6 +1,6 @@
 """标准库跨平台独占文件锁：POSIX 使用 flock，Windows 使用 msvcrt 首字节区间锁。
 
-本模块属于 kernel，只依赖标准库；JSONL 追加与 run ledger 共用同一实现。
+本模块属于 kernel，只依赖标准库；JSONL 追加、run ledger、evolution store 与单 Agent 循环共用同一实现。
 """
 from __future__ import annotations
 
@@ -10,21 +10,31 @@ from typing import IO, Any, Iterator
 
 
 @contextmanager
-def exclusive_lock(handle: IO[Any]) -> Iterator[None]:
-    """在 with 块内持有 handle 对应文件的独占锁；退出时释放。"""
+def exclusive_lock(handle: IO[Any], *, blocking: bool = True) -> Iterator[None]:
+    """在 with 块内持有 handle 对应文件的独占锁；退出时释放。
+
+    当 ``blocking=False`` 且锁已被占用时，在 POSIX 与 Windows 上均抛出 ``BlockingIOError``。
+    """
     if os.name != "nt":
         import fcntl
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        flags = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(handle.fileno(), flags)
         try:
             yield
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         return
     import msvcrt
-    # Windows 锁定的是字节区间：统一锁文件首字节，并恢复调用方的读写位置。
+    mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
     position = handle.tell()
     handle.seek(0)
-    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+    try:
+        msvcrt.locking(handle.fileno(), mode, 1)
+    except OSError as exc:
+        handle.seek(position)
+        if not blocking:
+            raise BlockingIOError(f"file lock busy: {exc}") from None
+        raise
     handle.seek(position)
     try:
         yield

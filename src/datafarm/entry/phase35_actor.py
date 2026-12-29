@@ -131,10 +131,9 @@ def admission(runner, paths, adapter, task_work, budget):
     return admit
 
 
-def frozen_submit_guard(public, adapter, *, dev_only):
+def frozen_submit_guard(public, adapter):
     """No Judge content leaves host; retain original live freeze and task source."""
     def guard(task, source_sha):
-        if dev_only:raise ValueError('DEV_ONLY cannot submit')
         if verify_public_binding(task,adapter)!=public:
             raise ValueError('Submission public task changed')
         from datafarm.judge.integration import adapter_bundle
@@ -229,11 +228,10 @@ def build_runner(config, *, round_dir, adapter_path=None, approve_agent_spend=Fa
     if engine_config.get('observation_mode')!='privileged_state':raise ValueError('Explicit privileged state required')
     provider=costed_provider(provider_config,budget=budget,ledger=ledger)
     engine=XHEngine(**engine_config)
-    dev_only=config['tools'].get('dev_only',True)
     def admit(kind):return admission(runner,paths,adapter,task_work,budget)(kind)
     tools=build_tool_session_from_config(config['tools'],provider=provider,task=public,
         engine=engine,library=SkillLibrary(library_path),policy=adapter.expert_policy,admit=admit,
-        submit_guard=frozen_submit_guard(public,adapter,dev_only=dev_only))
+        submit_guard=frozen_submit_guard(public,adapter))
     def current_proof(spec):
         if (Path(spec.cwd)!=paths.workspace or runner.state.data.get('run_host')!=socket.gethostname()
                 or runner.state.status!='running' or runner.sandbox.mode!=mode
@@ -274,11 +272,8 @@ def task_lock(work):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config',type=Path,required=True);p.add_argument('--round-dir',type=Path,required=True)
-    policy = p.add_mutually_exclusive_group()
-    policy.add_argument('--require-formal', action='store_true',
-                        help='Reject development sessions before entering the formal route')
-    policy.add_argument('--require-dev-only', action='store_true',
-                   help='Require a non-submitting tool session and a dev-only rollout adapter')
+    p.add_argument('--require-formal', action='store_true',
+                   help='Verify formal frozen Judge adapter before running')
     p.add_argument('--adapter',type=Path);p.add_argument('--prepare',action='store_true')
     p.add_argument('--approve-agent-spend',action='store_true');p.add_argument('--approve-gpu',action='store_true')
     args=p.parse_args(argv)
@@ -291,20 +286,12 @@ def main(argv=None):
                 prepare_round(TaskAdapter.load(args.adapter),args.round_dir,clock=Clock())
             runner=build_runner(config,round_dir=args.round_dir,adapter_path=args.adapter,
                 approve_agent_spend=args.approve_agent_spend,approve_gpu=args.approve_gpu)
-            if args.require_dev_only and (runner.agent_backend.dev_only is not True
-                    or runner.adapter.rollout.get('dev_only') is not True
-                    or 'judge_bundle' in runner.adapter.verifier):
-                raise ValueError('DEV_ONLY requires an explicit development adapter and non-submitting tools')
-            if args.require_formal and (runner.agent_backend.dev_only is not False
-                    or runner.adapter.rollout.get('dev_only') is True
-                    or 'judge_bundle' not in runner.adapter.verifier):
-                raise ValueError('Formal route requires submitting tools and a frozen adapter')
+            if args.require_formal and 'judge_bundle' not in runner.adapter.verifier:
+                raise ValueError('Formal route requires a frozen Judge adapter')
             result=runner.run();print(json.dumps(result,ensure_ascii=False))
             if args.require_formal and result.get('status') != 'completed':
                 return 2
-            if args.require_dev_only and result.get('status') != 'dev_completed':
-                return 2
-            return int(result.get('exit_code',0)) or (0 if result.get('status') in ('completed','dev_completed') else 2)
+            return int(result.get('exit_code',0)) or (0 if result.get('status') == 'completed' else 2)
     except (ValueError,OSError) as exc:
         p.exit(2,f'{type(exc).__name__}: {exc}\n')
 

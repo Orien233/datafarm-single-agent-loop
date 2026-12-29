@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from types import SimpleNamespace
 import pytest
+from datafarm.entry import native_capabilities
 from datafarm.entry import phase35 as entry
 from datafarm.entry import phase35_grounding
 from datafarm.entry.scene_rollout import SceneActions
@@ -25,7 +26,7 @@ def setup(tmp_path,monkeypatch):
         assert actions._api is host and actions._host is host
         seen.append(kwargs)
         return deepcopy(capability)
-    monkeypatch.setattr(capabilities,'native_from_host',read)
+    monkeypatch.setattr(native_capabilities,'native_from_host',read)
     kwargs=dict(work=work,layout_path=work/'layout.json',check_path=work/'check.json',
                 native_config=work/'native-config.json',budgets=budget,output=tmp_path/'output')
     return kwargs,host,seen
@@ -48,10 +49,10 @@ def test_entry_calls_native_factory_no_reset_step_model_or_qualification(tmp_pat
 
 def test_entry_rejects_changed_public_source_before_completion(tmp_path,monkeypatch):
     kwargs,host,seen=setup(tmp_path,monkeypatch)
-    old=capabilities.native_from_host
+    old=native_capabilities.native_from_host
     def change(*a,**kw):
         result=old(*a,**kw);kwargs['layout_path'].write_text('{"changed":true}');return result
-    monkeypatch.setattr(capabilities,'native_from_host',change)
+    monkeypatch.setattr(native_capabilities,'native_from_host',change)
     with pytest.raises(ValueError,match='source changed'):
         entry.native_capability_inputs(**kwargs)
     assert not (kwargs['output']/'result.json').exists()

@@ -248,7 +248,7 @@ def test_completed_call_crash_readback_does_not_replay_tool(tmp_path):
 def test_formal_submit_guard_selection_and_frozen_zero_development(tmp_path):
     from datafarm.cap.tool_session import frozen_candidate
     guards=[]
-    s,b,kw=setup(tmp_path,dev_only=False,submit_guard=lambda t,h:guards.append((t,h)))
+    s,b,kw=setup(tmp_path,submit_guard=lambda t,h:guards.append((t,h)))
     # Real xh protocol, explicit synthetic result. No physical acceptance claim.
     def tick(_):
         for path in (b.root/'broker/requests').glob('*.json'):
@@ -365,7 +365,7 @@ def test_json_config_bridge_uses_existing_ports_without_launch(tmp_path):
     ports={k:kw[k] for k in ('provider','task','engine','library','policy','admit')}
     session=build_tool_session_from_config(config,**ports)
     assert session.provider is kw['provider'] and session.engine is kw['engine']
-    assert session.dev_only is True and session.native is True
+    assert session.native is True
     assert session.max_tools==8 and session.wall_s==40 and b.attempts==0
     assert not (session.root/'state.json').exists()
     with session.locked():

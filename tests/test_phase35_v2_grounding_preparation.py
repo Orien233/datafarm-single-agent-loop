@@ -1,6 +1,6 @@
 # Real MuJoCo software fixtures; not AIRBOT or task-success evidence.
 import pytest
-from datafarm.grounding.native_preparation import prepare_native
+from datafarm.entry.native_preparation import prepare_native
 from test_phase35_grounding_preflight import TOL, factory
 PROBES = [dict(phase='micro_motion', api='move_tcp_delta', request=[0, 0, .006])]
 
@@ -66,7 +66,7 @@ def test_public_joint_limit_sources_remain_model_not_request_speed(tmp_path):
 
 
 def test_compiled_appearance_only_changes_visual_not_physics_identity(tmp_path):
-    from datafarm.grounding.mujoco_preflight import fingerprint
+    from datafarm.entry.mujoco_preflight import fingerprint
     host = factory(tmp_path)
     host.reset({'slide': 0.}, 0)
     first = fingerprint(host, {'slide': 0.}, {})
@@ -77,7 +77,7 @@ def test_compiled_appearance_only_changes_visual_not_physics_identity(tmp_path):
 
 
 def test_clock_changed_invalidates_preparation_dependency(tmp_path):
-    from datafarm.grounding.mujoco_preflight import fingerprint
+    from datafarm.entry.mujoco_preflight import fingerprint
     host = factory(tmp_path)
     host.reset({'slide': 0.}, 0)
     first = fingerprint(host, {'slide': 0.}, {})

@@ -203,33 +203,20 @@ def worker(config_path):
 
 
 def build_tool_session(*, provider, task, engine, library, config, ledger_dir,
-                       public_files, policy, admit, submit_guard=None, dev_only=True,
+                       public_files, policy, admit, submit_guard=None,
                        native=True, max_tools=64, wall_s=600):
-    """Explicit interactive attachment for I0's original round/host lifecycle.
-
-    I0 holds round_lock and ticks its ONE Broker while a bounded worker runs this
-    model-driven loop. No new backend/simulator/gateway or precompiled tool list.
-    This trusted host still checks the selected author runtime.
-    Whole-task admission and formal freeze remain injected original host checks.
-    Never use this development factory in frozen collection.
-    """
+    """Explicit interactive attachment for I0's original round/host lifecycle."""
     from datafarm.cap.tool_session import ToolSession
     return ToolSession(provider=provider,task=task,engine=engine,library=library,
         config=config,ledger_dir=ledger_dir,public_files=public_files,policy=policy,
-        admit=admit,submit_guard=submit_guard,dev_only=dev_only,native=native,
+        admit=admit,submit_guard=submit_guard,native=native,
         max_tools=max_tools,wall_s=wall_s)
 
 
 def build_tool_session_from_config(config, *, provider, task, engine, library,
                                    policy, admit, submit_guard=None):
-    """JSON-config bridge for I0 entry; execution ports stay trusted Python objects.
-
-    This function neither reads an adapter/Judge nor launches a model or broker.
-    Search/round/whole-task limits are still the caller's pinned budgets; no
-    transport selector, task proposal, gate override or production-stage routing.
-    DEV_ONLY deliberately defaults true and never permits formal submit.
-    """
-    allowed = {'search', 'ledger_dir', 'public_files', 'dev_only', 'native', 'max_tools', 'wall_s'}
+    """JSON-config bridge for I0 entry; execution ports stay trusted Python objects."""
+    allowed = {'search', 'ledger_dir', 'public_files', 'native', 'max_tools', 'wall_s'}
     if (not isinstance(config, dict) or set(config)-allowed
             or not {'search','ledger_dir','public_files'} <= set(config)):
         raise ValueError('Explicit tool search/ledger/public manifest config required')
@@ -243,7 +230,7 @@ def build_tool_session_from_config(config, *, provider, task, engine, library,
     return build_tool_session(provider=provider, task=task, engine=engine, library=library,
         config=config['search'], ledger_dir=config['ledger_dir'], public_files=config['public_files'],
         policy=policy, admit=admit, submit_guard=submit_guard,
-        dev_only=config.get('dev_only', True), native=config.get('native', True),
+        native=config.get('native', True),
         max_tools=config.get('max_tools', 64), wall_s=config.get('wall_s', 600))
 
 
@@ -268,9 +255,9 @@ while time.monotonic()<deadline:
         r=json.loads(read(c['receipt_path']))
         if r.get('binding_sha256')!=c['binding_sha256']: raise ValueError('receipt binding differs')
         status=r.get('status')
-        if status in ('dev_completed','submitted'):
+        if status == 'submitted':
             text=json.dumps({'status':status,'candidate_sha256':r.get('candidate_sha256'),
-                'formal_evaluation':'NOT_EVALUATED','formal_submission':status=='submitted',
+                'formal_evaluation':'NOT_EVALUATED','formal_submission':True,
                 'isolation_mode':r['isolation_mode'],'security_boundary':False})
             print(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':text}}),flush=True)
             print(json.dumps({'type':'turn.completed','usage':{}}),flush=True)
@@ -343,11 +330,6 @@ class ToolSessionBackend(AgentBackend):
         return value['record']
 
     @property
-    def dev_only(self):
-        # Immutable mode from this session's source-bound host configuration.
-        return self.tool_session.binding['dev_only']
-
-    @property
     def security_boundary(self):
         return False
 
@@ -394,7 +376,7 @@ class ToolSessionBackend(AgentBackend):
             return None
         if not self._private.exists(): return None
         record=self._read_record()
-        if record['status'] not in ('dev_completed','submitted','budget_exhausted'): return None
+        if record['status'] not in ('submitted','budget_exhausted'): return None
         result=record.get('outcome')
         if not isinstance(result,dict) or result.get('status')!=record['status']:
             raise ValueError('Host result differs from ToolSession completion')
@@ -409,17 +391,10 @@ class ToolSessionBackend(AgentBackend):
             raise ValueError('ToolSession completion state is unbound or unsettled')
         if result.get('candidate_sha256')!=state['candidate'] or result.get('calls')!=state['calls']:
             raise ValueError('Host result source/call counters differ from ToolSession')
-        if record['status']=='dev_completed':
-            completed=state.get('dev_completion')
-            if (self.dev_only is not True or not isinstance(completed,dict) or state.get('submission')
-                    or any(result.get(k)!=v for k,v in completed.items())
-                    or result.get('tools')!=state['tools']
-                    or result.get('formal_submission') is not False or result.get('collection_eligible') is not False):
-                raise ValueError('DEV completion differs from actual non-submitting ToolSession result')
-        elif record['status']=='submitted':
-            if self.dev_only is not False or not state.get('submission') or result.get('submission')!=state['submission']:
+        if record['status']=='submitted':
+            if not state.get('submission') or result.get('submission')!=state['submission']:
                 raise ValueError('Formal result differs from original guarded submission')
-        elif state.get('submission') or state.get('dev_completion'):
+        elif state.get('submission'):
             raise ValueError('Budget result conflicts with settled completion')
         return {**deepcopy(result), 'isolation_mode': self.execution_mode, 'security_boundary': False}
 
@@ -486,7 +461,7 @@ class ToolSessionBackend(AgentBackend):
         try:
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
             existing=self._read_record() if self._private.exists() else None
-            if existing and existing['status'] not in ('dev_completed','submitted','budget_exhausted'):
+            if existing and existing['status'] not in ('submitted','budget_exhausted'):
                 raise RuntimeError('Persisted unresolved host execution; inspect IDs, never restart')
             if existing and existing['status']=='budget_exhausted':
                 raise RuntimeError('Existing tool budget exhausted; cannot reset on resume')
@@ -543,7 +518,7 @@ class ToolSessionBackend(AgentBackend):
                     try:
                         result=self.tool_session.run()
                         status=result.get('status')
-                        if status not in ('dev_completed','submitted','budget_exhausted'):
+                        if status not in ('submitted','budget_exhausted'):
                             raise ValueError('Unknown ToolSession completion')
                     except BaseException as exc:
                         result=None;status='unresolved';error=type(exc).__name__
@@ -596,7 +571,7 @@ class ToolSessionBackend(AgentBackend):
         self.outcome=deepcopy(record.get('outcome'))
         parsed.result_text=json.dumps(self.outcome) if self.outcome else None
         parsed.subtype=record['status']
-        if record['status'] not in ('dev_completed','submitted'):
+        if record['status'] != 'submitted':
             parsed.is_error=True;parsed.error_texts.append('Host ToolSession '+record['status'])
         receipts=[read_message(path) for path in record.get('receipts',[])]
         if receipts and len(receipts)==parsed.turns and all(r.get('status')=='complete' for r in receipts):

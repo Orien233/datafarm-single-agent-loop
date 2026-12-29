@@ -26,7 +26,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr('datafarm.entry.phase35_grounding.checked_factory',
                         lambda *args:(lambda:host,{}, {'scene_graph':scene}))
     monkeypatch.setattr('datafarm.entry.scene_rollout.SceneActions',lambda *args:None)
-    monkeypatch.setattr('datafarm.task.capabilities.native_from_host',lambda *args,**kw:cap)
+    monkeypatch.setattr('datafarm.entry.native_capabilities.native_from_host',lambda *args,**kw:cap)
     p['tasks'][0]['needed_apis'].append('record.continuous')
     calls = []
     def planner(req, **kw):
@@ -61,24 +61,12 @@ def setup(tmp_path, monkeypatch):
 def test_generated_round(setup):
     run, profile, calls = setup
     result = run()
-    assert run(False)==result and calls==['plan']
+    assert run(False) == result and calls == ['plan']
     item, = result['tasks']
-    assert item['outer_missing'][0]['status']=='pending' and not item['collection_authorized']
-    argv=item['actor_argv']
-    assert '--require-dev-only' in argv and '--approve-agent-spend' not in argv
-    adapter=TaskAdapter.load(Path(argv[argv.index('--adapter')+1]))
-    path=Path(argv[argv.index('--round-dir')+1])
-    assert '--prepare' not in argv
-    spec = AttemptSpec('a-1','dev',1,'Expert',path/'rollouts'/'a-1','trial')
-    assert 'datafarm.entry.scene_job' in build_job_script(adapter,spec,masked=[])
-    spec.purpose = 'holdout'
-    with pytest.raises(ConfigError,match='DEV_ONLY'):
-        build_job_script(adapter,spec,masked=[])
-    cfg=read_json(argv[argv.index('--config')+1])
-    runner=phase35_actor.build_runner(cfg, round_dir=path,adapter_path=adapter.path)
-    assert runner.agent_backend.dev_only and runner.adapter.rollout['dev_only']
-    assert not set(cfg['tools']['public_files']) - {'public-task','scene-geometry'}
-    assert 'judge_bundle' not in adapter.verifier
+    assert item['outer_missing'][0]['status'] == 'pending' and not item['collection_authorized']
+    assert 'actor_argv' not in item
+    assert item['judge_status'] == 'awaiting_host_judge_subagent'
+    assert Path(item['judge_packet']).is_file()
 
 
 def test_refuse_without_approval(setup):
@@ -101,7 +89,9 @@ def test_judge_rejects_wrong_sources(setup,tmp_path):
 def test_frozen_collection_rejects_dev_before_factory(setup,tmp_path):
     run,_,_=setup
     item=run()['tasks'][0]
-    deployment=Path(item['judge_packet']).with_name('deployment.json')
+    assert not Path(item['judge_packet']).with_name('deployment.json').exists()
+    deployment=tmp_path/'deployment.json'
+    deployment.write_text(json.dumps({'dev_only':True,'family':'test'}))
     factory=Path(scene_job.__file__)
     stages=phase35.routed_config(config(['collect','evaluate','quality','export']),'collect').stages
     assert '--require-frozen' in stages[0].command

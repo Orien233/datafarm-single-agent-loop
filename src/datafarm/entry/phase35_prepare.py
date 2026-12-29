@@ -27,7 +27,7 @@ from datafarm.kernel.store import ArtifactStore
 from datafarm.task.planning import load_scene_group, build_context
 
 BRIEF = """## Task
-DEV_ONLY {{ task_id }}. Read public-task.json and the public source manifest.
+Formal task {{ task_id }}. Read public-task.json and the public source manifest.
 Workspace {{ round.workspace }}. Rollouts {{ round.rollouts }}.
 {{ handoff_md }}
 ## Expert interface
@@ -43,8 +43,8 @@ Imports {{ facts.allowed_imports }}.
 {{ budget.total_wall }} total, {{ budget.wall_per_session }} per session,
 {{ budget.max_sessions }} sessions, {{ budget.max_usd }}, {{ budget.max_infra_failures }} infra failures.
 ## Tools
-Use the tool session over xh rollout, xh wait, xh status and xh result.
-xh submit is disabled. Escalation uses xh flag-for-human.
+Use the tool session over xh rollout, xh wait, xh status, xh result and xh submit.
+Escalation uses xh flag-for-human.
 ## Readable paths
 {{ readable_md }}
 {{ masked_md }}
@@ -53,7 +53,7 @@ xh submit is disabled. Escalation uses xh flag-for-human.
 ## Deliverables
 {{ deliverables_md }}
 ## Submit protocol
-Never use xh submit or --final. Use complete_dev after inspecting real evidence.
+Submit the verified candidate with xh submit after inspecting real evidence.
 ## Holdout policy
 Holdout is hidden and never used here. Development seeds {{ dev_seeds }}.
 ## Stop or abort
@@ -119,9 +119,12 @@ def _actor(root, profile, native, checks, provider, search, row, store, index_pa
             raise ValueError('Unrecognized public file')
         path = Path(_write(public, key, store.load(ArtifactRef.from_dict(ref))))
         files[key] = dict(root=str(public), path=path.name, sha256=sha256_file(path))
+    if not isinstance(profile.get('judge_freeze'), dict) or not isinstance(profile.get('task_contract_ref'), dict):
+        raise ValueError('Formal preparation requires host-frozen judge_freeze and task_contract_ref (dev_only removed)')
     runtime = profile['expert_runtime']
     deployment = {key: native[key] for key in ('work', 'layout', 'native_config')}
-    deployment.update(scene_check_by_seed=checks, task_ref=row['task_ref'], dev_only=True,
+    deployment.update(scene_check_by_seed=checks, task_ref=row['task_ref'],
+                      judge_freeze=profile['judge_freeze'], task_contract_ref=profile['task_contract_ref'],
                       expert_budget=profile['expert_budget'], family=profile['family'],
                       expert_runtime=runtime, expert_runtime_dependencies=runtime_dependencies(runtime))
     config = _write(private, 'deployment', deployment)
@@ -145,20 +148,27 @@ def _actor(root, profile, native, checks, provider, search, row, store, index_pa
     raw = dict(schema='datafarm.expert-harness.adapter/1', identity_profile='datafarm.logical-identity/1',
         task_id=row['task_id'], title=row['task_id'], task_ir=store.document(ArtifactRef.from_dict(row['task_ref'])).payload,
         brief=dict(template=str(template), facts=dict(default_class=cls)),
-        verifier=dict(version='dev-only-v1', name='Execution summary only', judge_points=['terminal'],
-                      criteria=['No success verdict, submission or training admission.']),
+        verifier=dict(version='frozen-judge-v1', name='Host-frozen Judge', judge_points=['terminal'],
+                      criteria=['Evaluated by host-frozen Judge built via isolated subagents.'],
+                      judge_bundle=profile['judge_freeze']['directory'],
+                      judge_freeze_sha256=profile['judge_freeze']['sha256']),
         runtime_facts=[dict(id='limits', title='Public control budgets', text=json.dumps(native['budgets']))],
-        forbidden=['No holdout, submission or private file reads.'],
-        deliverables=[dict(file='expert.py', what='Development strategy')],
+        forbidden=['No holdout or private file reads.'],
+        deliverables=[dict(file='expert.py', what='Task expert strategy')],
         seeds=dict(dev=dict(explicit=[int(s) for s in checks])), holdout=holdout, budgets=profile['budgets'],
         agent=dict(backend='codex', model=provider['model']), expert=dict(default_file='expert.py', default_class=cls),
         workspace=dict(readable=[str(public)], protected=[str(private), str(store.root), holdout['seeds_file']]),
         isolation=dict(agent=runtime, rollout=runtime),
-        rollout=dict(backend='local', dev_only=True, trusted_scene=pins,
+        rollout=dict(backend='local', trusted_scene=pins,
             sim=dict(argv=argv, cwd='{run_dir}', log='sim.log', requires_output=target+'/episode-ref.json',
                      writable_run_subdirs=['native-parent'], timeout_s=profile['expert_budget']['timeout_s']),
-            init_state=dict(file=target+'/initial-state.json', valid='valid', family='family'),
-            dev_outcome=dict(schema='execution-summary/1', file=target+'/episode-ref.json')),
+            judge=dict(argv=[sys.executable, '-m', 'datafarm.entry.judge_cli', 'evaluate-recorded',
+                             '--bundle', profile['judge_freeze']['directory'],
+                             '--anchor', profile['judge_freeze']['sha256'],
+                             '--episode', '{run_dir}/' + target + '/episode-ref.json',
+                             '--output', '{run_dir}/verdict.json']),
+            verdict=dict(file='verdict.json', success='success', schema='judge-result/1'),
+            init_state=dict(file=target+'/initial-state.json', valid='valid', family='family')),
         manifest=dict(files=[str(factory), config]))
     _bind_scene_brief(raw)
     adapter = TaskAdapter.load(Path(_write(private, 'adapter', raw)))
@@ -168,7 +178,7 @@ def _actor(root, profile, native, checks, provider, search, row, store, index_pa
         library=_path(profile['library']), task_work=native['work'],
         engine=dict(round_dir=round_dir, expert_class=cls, trace_relative='primitive.jsonl',
                     observation_mode='privileged_state'),
-        tools=dict(search=asdict(search), ledger_dir=str(private/'ledger'), public_files=files, dev_only=True,
+        tools=dict(search=asdict(search), ledger_dir=str(private/'ledger'), public_files=files,
                    wall_s=min(3600, adapter.budgets.wall_per_session_s, adapter.budgets.total_wall_s)))
     phase35_actor.verify_public_binding(public_task, adapter)
     phase35_actor.verify_materialized_input(actor, public_task, adapter)
@@ -182,13 +192,13 @@ def _actor(root, profile, native, checks, provider, search, row, store, index_pa
         else:
             prepare_round(adapter, paths.root, clock=Clock())
     return [sys.executable, '-m', 'datafarm.entry.phase35_actor', '--config', actor_path,
-            '--round-dir', round_dir, '--adapter', str(private/'adapter.json'), '--require-dev-only']
+            '--round-dir', round_dir, '--adapter', str(private/'adapter.json'), '--require-formal']
 
 
 def prepare(request, profile, output, *, approve_model=False, planner=None, router=None):
     from datafarm.entry.phase35_grounding import checked_factory
     from datafarm.entry.scene_rollout import SceneActions
-    from datafarm.task.capabilities import native_from_host
+    from datafarm.entry.native_capabilities import native_from_host
 
     if type(approve_model) is not bool:
         raise ValueError('Explicit boolean approval required')
@@ -238,8 +248,7 @@ def prepare(request, profile, output, *, approve_model=False, planner=None, rout
         results.append(item)
         if row['status'] != 'dev_inputs_ready':
             continue
-        root = directory / row['task_id'] / storage_key('dev', {'profile_sha256': sha256_json(profile)})
-        item['actor_argv'] = _actor(root, profile, native, checks, provider, search, row, store, index_path)
+        root = directory / row['task_id'] / storage_key('formal', {'profile_sha256': sha256_json(profile)})
         binding = source_binding(store, row['task_ref'], row['scene_ref'])
         task = normalize_task(store.load(ArtifactRef.from_dict(row['task_ref'])))
         ids = {r['id'] for r in task['requirements']}
@@ -248,7 +257,11 @@ def prepare(request, profile, output, *, approve_model=False, planner=None, rout
                       binding=binding, proposal_ref=proposal_ref, owners=owners, public_task_ref=row['public_task_ref'],
                       runtime_config=native['native_config'], runtime_sha256=sha256_file(native['native_config']))
         item['judge_packet'] = _write(root/'private', 'judge-packet', packet)
-        item['judge_status'] = 'awaiting_measurements_and_cases'
+        if isinstance(profile.get('judge_freeze'), dict) and isinstance(profile.get('task_contract_ref'), dict):
+            item['actor_argv'] = _actor(root, profile, native, checks, provider, search, row, store, index_path)
+            item['judge_status'] = 'frozen_judge_bound'
+        else:
+            item['judge_status'] = 'awaiting_host_judge_subagent'
     return dict(tasks=results, index=str(index_path), collection_authorized=False)
 
 

@@ -64,7 +64,7 @@ def test_native_supplement_does_not_delete_outer_missing_or_old_table(tmp_path,m
     host=SimpleNamespace(control_step=0,step_attempts=0,service=SimpleNamespace(calls=0))
     import datafarm.entry.phase35_grounding as entry
     import datafarm.entry.scene_rollout as rollout
-    import datafarm.task.capabilities as caps
+    import datafarm.entry.native_capabilities as caps
     import datafarm.judge.input_assembly as assembly
     monkeypatch.setattr(entry,'checked_factory',lambda *args:(lambda:host,{}, {'scene_graph':scene}))
     monkeypatch.setattr(rollout,'SceneActions',lambda *args:None)
@@ -89,7 +89,7 @@ def test_unexpected_physics_step_refused(tmp_path,monkeypatch):
     host=SimpleNamespace(control_step=1,step_attempts=1,service=SimpleNamespace(calls=0))
     import datafarm.entry.phase35_grounding as entry
     import datafarm.entry.scene_rollout as rollout
-    import datafarm.task.capabilities as caps
+    import datafarm.entry.native_capabilities as caps
     monkeypatch.setattr(entry,'checked_factory',lambda *args:(lambda:host,{}, {'scene_graph':scene}))
     monkeypatch.setattr(rollout,'SceneActions',lambda *args:None)
     monkeypatch.setattr(caps,'native_from_host',lambda *args,**kw:cap)

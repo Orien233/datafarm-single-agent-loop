@@ -55,7 +55,7 @@ layers = [
     "entry",
     "orchestration",
     "adapters",
-    "training : expert : evolution : simulation : ledger : cap : scene : judge",
+    "expert : evolution : simulation : ledger : cap : scene : judge",
     "render",
     "task",
     "request",
@@ -87,7 +87,7 @@ id = "business-not-upward"
 name = "Business packages do not import orchestration or entry"
 type = "forbidden"
 source_modules = [
-    "datafarm.grounding", "datafarm.ir", "datafarm.task", "datafarm.render", "datafarm.training",
+    "datafarm.grounding", "datafarm.ir", "datafarm.task", "datafarm.render",
     "datafarm.expert", "datafarm.evolution", "datafarm.simulation", "datafarm.ledger", "datafarm.cap",
     "datafarm.scene", "datafarm.judge", "datafarm.request",
 ]
@@ -95,24 +95,17 @@ forbidden_modules = ["datafarm.orchestration", "datafarm.entry"]
 
 [[tool.importlinter.contracts]]
 id = "task-one-way"
-name = "task does not import render, training or expert"
+name = "task does not import render or expert"
 type = "forbidden"
 source_modules = ["datafarm.task"]
-forbidden_modules = ["datafarm.render", "datafarm.training", "datafarm.expert"]
-
-[[tool.importlinter.contracts]]
-id = "render-one-way"
-name = "render does not import training"
-type = "forbidden"
-source_modules = ["datafarm.render"]
-forbidden_modules = ["datafarm.training"]
+forbidden_modules = ["datafarm.render", "datafarm.expert"]
 
 [[tool.importlinter.contracts]]
 id = "grounding-one-way"
-name = "grounding does not import task, render or training"
+name = "grounding does not import task or render"
 type = "forbidden"
 source_modules = ["datafarm.grounding"]
-forbidden_modules = ["datafarm.task", "datafarm.render", "datafarm.training"]
+forbidden_modules = ["datafarm.task", "datafarm.render"]
 
 [[tool.importlinter.contracts]]
 id = "kernel-leaf"
@@ -123,5 +116,5 @@ forbidden_modules = [
     "datafarm.adapters", "datafarm.batch_protocol", "datafarm.cap", "datafarm.config", "datafarm.entry",
     "datafarm.evolution", "datafarm.expert", "datafarm.grounding", "datafarm.instructions", "datafarm.ir", "datafarm.judge",
     "datafarm.ledger", "datafarm.orchestration", "datafarm.render", "datafarm.request", "datafarm.scene",
-    "datafarm.simulation", "datafarm.task", "datafarm.training",
+    "datafarm.simulation", "datafarm.task",
 ]

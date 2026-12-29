@@ -193,7 +193,7 @@ def native_capability_inputs(work, layout_path, check_path, native_config, budge
     """
     from datafarm.entry.phase35_grounding import checked_factory
     from datafarm.entry.scene_rollout import SceneActions
-    from datafarm.task.capabilities import native_from_host
+    from datafarm.entry.native_capabilities import native_from_host
     from datafarm.kernel.io import read_json, sha256_file, sha256_json
     from datafarm.kernel.identifiers import write_once_json
     from datafarm.kernel.artifacts import ArtifactRef
@@ -237,7 +237,7 @@ def native_capability_inputs(work, layout_path, check_path, native_config, budge
 
 def routed_config(config, purpose):
     """Reuse e2e ordering/resume/locks with pinned current source and safe routes."""
-    if purpose not in ('develop', 'collect', 'dev-only'):
+    if purpose not in ('develop', 'collect'):
         raise ValueError('Explicit develop or collect purpose required')
     names = [s.id for s in config.stages]
     expected = list(ROUTES)
@@ -247,10 +247,6 @@ def routed_config(config, purpose):
         raise ValueError('Phase35 stage order differs from development/freeze/collection path')
     required = {'task-plan', 'grounding', 'judge', 'expert', 'holdout'} if purpose == 'develop' else {
         'collect', 'evaluate', 'quality', 'export'}
-    if purpose == 'dev-only':
-        required = {'task-plan', 'grounding', 'expert'}
-        if set(names) - required - {'request', 'scene'}:
-            raise ValueError('DEV_ONLY cannot judge, submit, use holdout or collect')
     if not required <= set(names):
         raise ValueError('Missing required Phase35 responsibilities: ' + ','.join(sorted(required-set(names))))
     if purpose == 'develop' and set(names) & {'collect', 'evaluate', 'quality', 'export'}:
@@ -258,8 +254,6 @@ def routed_config(config, purpose):
     if purpose == 'collect' and set(names) - {'collect', 'evaluate', 'quality', 'export'}:
         raise ValueError('Frozen collection cannot call task, Expert or Judge development')
     root = Path(__file__).resolve().parents[1]
-    # All imported product code is bound, not just CLI scripts. This is deliberately
-    # conservative; we do not silently reuse outputs after an untracked dependency edit.
     sources = tuple(str(p) for p in sorted(root.rglob('*.py')))
     stages = []
     for stage in config.stages:
@@ -272,14 +266,8 @@ def routed_config(config, purpose):
             raise ValueError('No fake/force/diagnostic substitution in the Phase35 route')
         if stage.id == 'collect' and '--require-frozen' not in command:
             command += ('--require-frozen',)
-        if stage.id == 'expert':
-            if purpose == 'dev-only':
-                if '--require-dev-only' not in command:
-                    command += ('--require-dev-only',)
-            elif '--require-dev-only' in command:
-                raise ValueError('DEV_ONLY cannot run as formal development')
-            elif '--require-formal' not in command:
-                command += ('--require-formal',)
+        if stage.id == 'expert' and '--require-formal' not in command:
+            command += ('--require-formal',)
         if '--isolation' in command and command[command.index('--isolation')+1:][:1] == ('none',):
             raise ValueError('No unisolated Expert fallback')
         stages.append(replace(stage, command=command, inputs=tuple(dict.fromkeys((*stage.inputs, *sources))),
@@ -294,7 +282,7 @@ def main(argv=None):
     run = sub.add_parser('run')
     run.add_argument('--config', type=Path, required=True)
     run.add_argument('--work', type=Path, required=True)
-    run.add_argument('--purpose', choices=('develop', 'collect', 'dev-only'), required=True)
+    run.add_argument('--purpose', choices=('develop', 'collect'), required=True)
     run.add_argument('--request', type=Path)
     run.add_argument('--stop-after')
     run.add_argument('--dry-run', action='store_true')

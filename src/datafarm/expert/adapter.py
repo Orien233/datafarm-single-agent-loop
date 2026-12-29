@@ -448,14 +448,14 @@ class TaskAdapter:
         if rollout.get("backend") not in ROLLOUT_BACKENDS:
             raise ConfigError(f"rollout.backend must be one of {ROLLOUT_BACKENDS}")
         if rollout.get("backend") in ("command", "local"):
-            dev_worker = (rollout.get("dev_only") is True and
-                          self.isolation("rollout").get("mode") in ("process", "proot"))
-            for key in (("sim",) if dev_worker else ("sim", "judge", "verdict")):
+            if rollout.get("dev_only"):
+                raise ConfigError("dev_only rollout bypass is removed; use host-launched isolated subagents and frozen Judge")
+            for key in ("sim", "judge", "verdict"):
                 if key not in rollout:
                     raise ConfigError(f"rollout.{key} is required for backend {rollout['backend']}")
             if not isinstance(rollout["sim"].get("argv"), list) or not rollout["sim"]["argv"]:
                 raise ConfigError("rollout.sim.argv must be a non-empty list")
-            if not dev_worker and (not rollout["verdict"].get("file") or not rollout["verdict"].get("success")):
+            if not rollout["verdict"].get("file") or not rollout["verdict"].get("success"):
                 raise ConfigError("rollout.verdict needs 'file' and 'success'")
         if "dev_outcome" in rollout:
             # 开发 rollout 只记录执行（不经 Judge）；冻结 Judge 只判定最终稿（holdout）。
@@ -478,14 +478,14 @@ class TaskAdapter:
                     if agent.get("auth") or agent.get("env"):
                         raise ConfigError("process waiter cannot inherit author credentials or custom environment")
                 else:
-                    validate_weak_rollout(raw, purpose='dev' if rollout.get('dev_only') is True else None)
+                    validate_weak_rollout(raw)
             if iso.get("fallback") == "process":
                 raise ConfigError("process cannot be a fallback")
             if iso.get("mode") == "proot":
                 if which == "agent":
                     validate_proot_author(iso, agent)
                 else:
-                    validate_proot_rollout(raw, purpose='dev' if rollout.get('dev_only') is True else None)
+                    validate_proot_rollout(raw)
             if iso.get("mode") not in ISOLATION_MODES:
                 raise ConfigError(f"isolation.{which}.mode must be one of {ISOLATION_MODES}")
             if iso.get("fallback") == "proot":
@@ -585,22 +585,8 @@ def validate_weak_rollout(raw, *, purpose=None):
         raise ConfigError('PRoot scene argv must contain exact trusted options')
     if any(options[k] != v for k,v in expected.items() if v is not None):
         raise ConfigError('PRoot scene config/factory pin mismatch')
-    # Host-owned adapter flag is source-pinned; author requests cannot set it.
-    # Omitted/non-dev purpose never inherits the development exemption.
-    dev_only = rollout.get('dev_only', False)
-    if type(dev_only) is not bool:
-        raise ConfigError('rollout.dev_only must be an explicit host-owned boolean')
-    if dev_only:
-        if purpose != 'dev':
-            raise ConfigError('DEV_ONLY PRoot cannot authorize formal/holdout/submit work')
-        dev = rollout.get('dev_outcome')
-        rel = dev.get('file') if isinstance(dev, Mapping) else None
-        if (not isinstance(dev, Mapping) or set(dev) != {'schema', 'file'}
-                or dev.get('schema') != 'execution-summary/1' or not isinstance(rel, str) or not rel
-                or Path(rel).is_absolute() or '..' in Path(rel).parts
-                or rel in ('.', './') or any(c in rel for c in '\r\n\x00')):
-            raise ConfigError('DEV_ONLY PRoot requires a valid relative execution-summary/1 dev_outcome')
-        return True
+    if rollout.get('dev_only'):
+        raise ConfigError('dev_only PRoot bypass is removed; an independently frozen structured Judge is required')
     if 'judge_bundle' not in raw.get('verifier', {}) or rollout.get('verdict',{}).get('schema') != 'judge-result/1':
         raise ConfigError('PRoot scene rollout requires an independently frozen structured Judge')
     return True

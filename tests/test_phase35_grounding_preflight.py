@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from datafarm.adapters.sim.mujoco_runtime import NativeScene, build_scene
-from datafarm.grounding.mujoco_preflight import fingerprint, preflight
+from datafarm.entry.mujoco_preflight import fingerprint, preflight
 from datafarm.simulation.robot_binding import discover_urdf
 from datafarm.simulation.tcp_control import ControlProfile
 
@@ -145,7 +145,7 @@ def test_disabled_robot_collision_fails_reuse(tmp_path):
 
 
 def test_compiled_aperture_matches_enabled_finger_envelopes():
-    from datafarm.grounding.mujoco_preflight import collision_aperture
+    from datafarm.entry.mujoco_preflight import collision_aperture
     from test_native_gripper_width_governor import make_host
     host = make_host()
     # Re-enable fixture colliders: this positive aperture test cannot depend on

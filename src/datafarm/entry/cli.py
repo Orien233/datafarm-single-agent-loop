@@ -5,11 +5,17 @@ import json
 from pathlib import Path
 from typing import Sequence
 
+from datafarm.entry.doctor import add_parsers as add_doctor_parser, handle as handle_doctor
+from datafarm.entry.loop_cli import (
+    add_parsers as add_loop_parsers,
+    handle_gate,
+    handle_loop,
+    handle_stage,
+)
 from datafarm.grounding.quantities import validate_grounding_artifact
 from datafarm.kernel.artifacts import ArtifactDocument, GateReceipt, IRKind
-from datafarm.kernel.schema import canonical_json_bytes, validate_artifact, validate_gate_receipt
-from datafarm.entry.doctor import add_parsers as add_doctor_parser, handle as handle_doctor
 from datafarm.kernel.io import sha256_bytes
+from datafarm.kernel.schema import canonical_json_bytes, validate_artifact, validate_gate_receipt
 
 
 def _load(path: Path) -> dict:
@@ -43,6 +49,7 @@ def make_parser() -> argparse.ArgumentParser:
     validate = subparsers.add_parser("validate", help="validate a current artifact or receipt")
     validate.add_argument("path", type=Path)
     add_doctor_parser(subparsers)
+    add_loop_parsers(subparsers)
     return parser
 
 
@@ -52,6 +59,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate(args.path)
     if args.command == "doctor":
         return handle_doctor(args)
+    if args.command == "loop":
+        return handle_loop(args)
+    if args.command == "gate":
+        return handle_gate(args)
+    if args.command == "stage":
+        return handle_stage(args)
     raise AssertionError(args.command)
 
 

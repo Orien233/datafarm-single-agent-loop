@@ -43,7 +43,7 @@ def fixture(tmp_path):
 def test_active_last_session_reads_remain_legal_after_rollout_budget(tmp_path):
     r,_,_,admit=fixture(tmp_path)
     r.broker.accepting_rollouts.return_value=(False,'budget','exhausted')
-    admit('model');admit('tool:inspect');admit('tool:complete_dev')
+    admit('model');admit('tool:inspect');admit('tool:read_public')
     assert r.broker.accepting_rollouts.call_count==0
     with pytest.raises(ValueError,match='exhausted'):admit('tool:rollout_dev')
 

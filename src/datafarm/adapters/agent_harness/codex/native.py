@@ -54,8 +54,10 @@ def run(config, prompt, state_path, folder, cwd):
     with (folder / 'native-stderr.log').open('w') as err:
         p = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=err, text=True)
-        state.update(status='running', pid=p.pid,
-                     process_identity=Path(f'/proc/{p.pid}/stat').read_text().rsplit(')', 1)[1].split()[19])
+        proc_stat = Path(f'/proc/{p.pid}/stat')
+        proc_id = (proc_stat.read_text().rsplit(')', 1)[1].split()[19]
+                   if proc_stat.is_file() else str(p.pid))
+        state.update(status='running', pid=p.pid, process_identity=proc_id)
         save(state_path, state)
         # stdin 可能超出管道容量；由独立写入线程避免 stdout/stdin 死锁。
         import threading

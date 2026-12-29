@@ -238,7 +238,7 @@ def materialize_routed_plan(store, result, responsibilities, proposal, out_dir, 
     if native_inputs is not None:
         from datafarm.entry.phase35_grounding import checked_factory
         from datafarm.entry.scene_rollout import SceneActions
-        from datafarm.task.capabilities import native_from_host
+        from datafarm.entry.native_capabilities import native_from_host
         from datafarm.judge.input_assembly import source_geometry
         required={'work','layout','check','native_config','budgets','class_name'}
         if not isinstance(native_inputs,dict) or set(native_inputs)!=required:

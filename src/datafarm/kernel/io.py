@@ -85,6 +85,22 @@ def read_json(path: str | Path) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def loads_strict_json(text: str) -> Any:
+    """Strict JSON decode rejecting duplicate keys and non-finite constants (NaN/Infinity)."""
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+
+    def constant(_):
+        raise ValueError("Non-finite JSON constant")
+
+    return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+
+
 def read_json_or_none(path: str | Path) -> Any:
     """用于可能不存在或只写入一部分的文件的 read_json；两种情况都返回 None。"""
     try:

@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -34,6 +33,7 @@ import subprocess
 import sys
 from typing import Any
 
+from datafarm.kernel.file_lock import exclusive_lock
 from datafarm.kernel.io import sha256_file, sha256_json
 from datafarm.kernel.identifiers import logical_id
 
@@ -502,15 +502,15 @@ def run(config: Config, work: Path, *, stop_after: str | None, force: bool,
     """Run the config under an exclusive work-directory lock (one runner per work dir)."""
     work = work.resolve()
     work.mkdir(parents=True, exist_ok=True)
-    with (work / ".e2e.lock").open("a") as lock:
+    with (work / ".e2e.lock").open("a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with exclusive_lock(lock, blocking=False):
+                return _run(config, work, stop_after=stop_after, force=force, retry_stage=retry_stage,
+                            approve_model=approve_model, sentence=sentence, request_path=request_path,
+                            dry_run=dry_run)
         except BlockingIOError:
             print(f"another e2e runner holds {work}", file=sys.stderr)
             return 2
-        return _run(config, work, stop_after=stop_after, force=force, retry_stage=retry_stage,
-                    approve_model=approve_model, sentence=sentence, request_path=request_path,
-                    dry_run=dry_run)
 
 
 def _run(config: Config, work: Path, *, stop_after: str | None, force: bool,

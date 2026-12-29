@@ -8,6 +8,23 @@
     "prompts/instructions/task-cost.md"
   ],
   "roles": {
+    "single-agent-loop": {
+      "skills": [
+        "pipeline-orchestrate",
+        "datafarm-run-launch",
+        "new-task-adaptation",
+        "task-expert-author",
+        "robot-airbot-g2",
+        "scene-author-known-failures"
+      ],
+      "documents": [
+        "prompts/instructions/agent-start.md",
+        "prompts/instructions/task-artifact-contract.md",
+        "prompts/instructions/end-to-end.md",
+        "prompts/instructions/operations.md",
+        "prompts/instructions/runtime-handoff.md"
+      ]
+    },
     "orchestrator": {
       "skills": [
         "pipeline-orchestrate",
@@ -23,8 +40,7 @@
     },
     "task-designer": {
       "skills": [
-        "new-task-adaptation",
-        "sim-grounding"
+        "new-task-adaptation"
       ],
       "documents": [
         "prompts/instructions/task-artifact-contract.md",
@@ -48,22 +64,6 @@
         "prompts/instructions/task-artifact-contract.md"
       ]
     },
-    "render-reviewer": {
-      "skills": [
-        "verifier-rejection-recheck"
-      ],
-      "documents": [
-        "prompts/instructions/render.md"
-      ]
-    },
-    "verifier-auditor": {
-      "skills": [
-        "verifier-rejection-recheck"
-      ],
-      "documents": [
-        "prompts/instructions/render.md"
-      ]
-    },
     "pipeline-improver": {
       "skills": [
         "pipeline-improve"
@@ -77,6 +77,13 @@
         "robot-airbot-g2",
         "scene-author-known-failures"
       ],
+      "documents": [
+        "docs/ir/request.md",
+        "docs/ir/scene-layout.md"
+      ]
+    },
+    "scene-visual-reviewer": {
+      "skills": [],
       "documents": [
         "docs/ir/request.md",
         "docs/ir/scene-layout.md"

@@ -10,7 +10,7 @@ from datafarm.adapters.sim import mujoco_runtime as native
 from datafarm.entry.scene_files import load_prepared, verify_prepared_files, robot_descriptor
 from datafarm.entry.mujoco_migration import load_migrated
 from datafarm.entry.mujoco_scene_check import load_checked_scene, runtime_profile
-from datafarm.grounding.native_preparation import prepare_native, PHASES
+from datafarm.entry.native_preparation import prepare_native, PHASES
 from datafarm.kernel.artifacts import ArtifactRef
 from datafarm.kernel.io import read_json, sha256_file
 from datafarm.kernel.identifiers import write_once_json
@@ -43,15 +43,13 @@ def checked_factory(work, layout_path, check_path, native_config):
     return factory, settings, checked
 
 
-def run_preparation(factory, settings, checked, *, purpose, probes, support_pairs=(),
+def run_preparation(factory, settings, checked, *, purpose='task-qualification', probes, support_pairs=(),
                     object_node=None, max_sim_s=20., max_wall_s=180., sample_sink=None):
-    if purpose not in ('dev-only','task-qualification'):
-        raise ValueError('Explicit development or task qualification purpose required')
+    if purpose != 'task-qualification':
+        raise ValueError('dev-only grounding bypass is removed; task-qualification is required')
     if any(type(v) not in (int,float) or not math.isfinite(v) or v<=0 for v in (max_sim_s,max_wall_s)):
         raise ValueError('Finite positive preparation budget required')
-    if purpose=='dev-only' and any(p.get('phase') in ('grasp','lift','hold','release') for p in probes):
-        raise ValueError('Manipulation probes require task-qualification purpose')
-    required = ('open','close','micro_motion') if purpose=='dev-only' else PHASES
+    required = PHASES
     t = checked['settle']['tolerances']
     tolerances = SimpleNamespace(drift_tol=t['drift_m'], speed_tol=t['speed_mps'],
         joint_tol_active=t['joint_active'], joint_tol_passive=t['joint_passive'],
@@ -69,18 +67,16 @@ def run_preparation(factory, settings, checked, *, purpose, probes, support_pair
         sample_sink=sample_sink)
     ready = report['ready_for_expert'] is True
     report.update(purpose=purpose, wall_s=time.monotonic()-start,
-        dev_capability_ready=ready if purpose=='dev-only' else report['preflight']['reusable_checks_ok'],
-        task_qualified=ready and purpose=='task-qualification',
+        task_qualified=ready,
         collection_authorized=False, formal_task_success='not_evaluated')
-    if purpose=='dev-only': report['ready_for_expert']=False
     return report
 
 
 def main(argv=None):
-    p=argparse.ArgumentParser(description='Phase35 native preparation, DEV_ONLY distinct from task qualification')
+    p=argparse.ArgumentParser(description='Phase35 native task-qualification grounding preparation')
     for name in ('work','layout','check','native-config','probes','output'):
         p.add_argument('--'+name,type=Path,required=True)
-    p.add_argument('--purpose',choices=('dev-only','task-qualification'),required=True)
+    p.add_argument('--purpose',choices=('task-qualification',),default='task-qualification')
     p.add_argument('--object-node')
     p.add_argument('--support-pairs',type=Path)
     p.add_argument('--max-sim-s',type=float,default=20.)
@@ -93,7 +89,7 @@ def main(argv=None):
     paths['prepared']=args.work/'prepared.json'
     if args.support_pairs:paths['support_pairs']=args.support_pairs
     sources={n:sha256_file(importlib.import_module(n).__file__) for n in (
-        __name__, 'datafarm.grounding.native_preparation', 'datafarm.grounding.mujoco_preflight',
+        __name__, 'datafarm.entry.native_preparation', 'datafarm.entry.mujoco_preflight',
         'datafarm.adapters.sim.mujoco_runtime','datafarm.entry.scene_rollout')}
     intent=dict(purpose=args.purpose,inputs={k:sha256_file(v) for k,v in paths.items()},source_sha256=sources,
         budgets=dict(sim_s=args.max_sim_s,wall_s=args.max_wall_s),collection_authorized=False)
@@ -108,13 +104,13 @@ def main(argv=None):
             object_node=args.object_node,max_sim_s=args.max_sim_s,max_wall_s=args.max_wall_s,sample_sink=sample)
         report['inputs_unchanged']=all(sha256_file(paths[k])==v for k,v in intent['inputs'].items())
         if not report['inputs_unchanged']:
-            report.update(status='FAILED',dev_capability_ready=False,task_qualified=False)
+            report.update(status='FAILED',task_qualified=False)
     except Exception as exc:
-        report=dict(status='FAILED',purpose=args.purpose,dev_capability_ready=False,task_qualified=False,
+        report=dict(status='FAILED',purpose=args.purpose,task_qualified=False,
             collection_authorized=False,error=dict(type=type(exc).__name__,reason=str(exc)),formal_task_success='not_evaluated')
     write_once_json(receipt,report)
-    print(json.dumps({k:report.get(k) for k in ('status','purpose','dev_capability_ready','task_qualified',
+    print(json.dumps({k:report.get(k) for k in ('status','purpose','task_qualified',
         'collection_authorized','error','wall_s','formal_task_success')}))
-    return 0 if (report.get('dev_capability_ready') if args.purpose=='dev-only' else report.get('task_qualified')) else 1
+    return 0 if report.get('task_qualified') else 1
 
 if __name__=='__main__':raise SystemExit(main())

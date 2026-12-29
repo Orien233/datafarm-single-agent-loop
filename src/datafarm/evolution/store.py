@@ -6,10 +6,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
+from datafarm.kernel.file_lock import exclusive_lock
 from datafarm.kernel.io import atomic_write_bytes
 from datafarm.kernel.io import read_json as read
 from pathlib import Path
@@ -75,15 +75,12 @@ class Store:
 
     @contextmanager
     def lock(self, name='controller'):
-        with (self.root / (identifier(name) + '.lock')).open('a') as lock:
+        with (self.root / (identifier(name) + '.lock')).open('a+b') as lock:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with exclusive_lock(lock, blocking=False):
+                    yield
             except BlockingIOError:
                 raise ValueError(f'{name} already running') from None
-            try:
-                yield
-            finally:
-                fcntl.flock(lock, fcntl.LOCK_UN)
 
     def transition(self, candidate, status, **details):
         record = {'candidate': candidate, 'status': status, 'time_ns': time.time_ns(), **details}

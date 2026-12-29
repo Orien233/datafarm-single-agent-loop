@@ -10,7 +10,8 @@ from datafarm.ir.scene_graph import NATIVE_MUJOCO_BACKEND
 from datafarm.kernel.artifacts import ArtifactRef
 from datafarm.simulation.robot_binding import bind_robot, digest, discover_urdf
 from datafarm.simulation.tcp_control import ControlProfile
-from datafarm.task.capabilities import build_capabilities, native_from_host
+from datafarm.entry.native_capabilities import native_from_host
+from datafarm.task.capabilities import build_capabilities
 from datafarm.task.planning import validate_capabilities
 from test_scene_layout import URDF
 from test_task_capabilities import scene_with_gripper, MOTION

@@ -168,7 +168,8 @@ def test_scope_protects_normative_files_and_escape_paths(tmp_path):
         snapshot(Store(unsafe), root)
 
 
-@pytest.mark.parametrize('path', ['tools/issue_admission_certificate.py',
+@pytest.mark.parametrize('path', ['src/datafarm/judge/compiler.py',
+                                  'src/datafarm/task/contract.py',
                                   'src/datafarm/expert/holdout.py', 'src/datafarm/adapters/sandbox/model.py',
                                   'src/datafarm/adapters/sandbox/proot.py',
                                   'evaluations/x/check.py',
